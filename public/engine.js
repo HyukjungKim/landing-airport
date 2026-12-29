@@ -125,9 +125,9 @@ export function act(state, seat, action) {
   else if (kind === 'radio') {
     s.slots.radio[seat][+slot[5]] = v;
     const cell = radioCell(s, v);
-    if (s.planes[cell]) { s.planes[cell]--; if (s.tally) s.tally.cleared[seat]++; notes.push(`${v}번째 칸의 비행기가 비켜 갔어요.`); }
-    else if (s.event?.ghost === cell) { s.event = null; notes.push('대답이 없어요. 가짜 비행기가 안개로 흩어졌어요.'); }
-    else notes.push(`${v}번째 칸에는 비행기가 없었어요.`);
+    if (s.planes[cell]) { s.planes[cell]--; if (s.tally) s.tally.cleared[seat]++; notes.push(`${v}번 칸의 비행기가 비켜 갔어요.`); }
+    else if (s.event?.ghost === cell) { s.event = null; notes.push('가짜였어요! 안개로 흩어졌어요.'); }
+    else notes.push(`${v}번 칸에는 비행기가 없었어요.`);
   } else if (kind === 'coffee') { s.coffee++; if (s.tally) s.tally.coffee[seat]++; notes.push('커피를 한 잔 내렸어요.'); }
   else notes.push('놓을 곳이 없어 내려놓았어요.');
   s.last = { seat, slot, v, delta, round: s.round, notes };
@@ -143,21 +143,21 @@ function lean(s, notes) {
   const wind = windOf(s), by = b - a + wind; // 음수 = 기장 쪽(왼쪽)
   s.tilt += by;
   if (s.tally) s.tally.lean = Math.max(s.tally.lean, Math.abs(s.tilt));
-  notes.push(!by ? wind ? '강풍을 버텨 더 기울지 않았어요.' : '두 눈이 같아 더 기울지 않았어요.' : `${wind ? '강풍까지 더해 ' : ''}${by > 0 ? '오른쪽' : '왼쪽'}으로 ${Math.abs(by)}칸 기울었어요.`);
+  notes.push(!by ? wind ? '강풍을 버텨 더 기울지 않았어요.' : '눈이 같아 더 기울지 않았어요.' : `${wind ? '강풍까지 ' : ''}${by > 0 ? '오른쪽' : '왼쪽'}으로 ${Math.abs(by)}칸 기울었어요.`);
   if (Math.abs(s.tilt) >= C.tiltCrash) fail(s, 'tilt', `비행기가 ${s.tilt < 0 ? '왼쪽' : '오른쪽'}으로 너무 기울어 균형을 잃었어요.`);
 }
 
 function thrust(s, notes) {
   const total = sum(s.slots.engine);
-  if (s.round === roundsOf(s)) return notes.push(total <= brakePower(s) ? `엔진 합 ${total}, 제동력 ${after(brakePower(s), '으로', '로')} 멈출 수 있어요.` : `엔진 합 ${total}. 제동력이 ${total} 이상이어야 멈춰요.`);
-  const move = moveFor(s, total);
+  if (s.round === roundsOf(s)) return notes.push(total <= brakePower(s) ? `엔진 합 ${total}, 제동력 ${brakePower(s)}. 멈출 수 있어요.` : `엔진 합 ${total}. 제동력이 ${total} 이상이어야 멈춰요.`);
+  const move = moveFor(s, total); let through = '';
   for (let i = 0; i < move; i++) {
     if (s.planes[s.pos]) return fail(s, 'collision', '앞을 막은 비행기를 비키게 하지 않고 나아가다 부딪혔어요.');
     if (s.pos === runwayOf(s)) return fail(s, 'overshoot', '속도를 줄이지 못해 활주로를 지나쳤어요.');
-    if (s.event?.ghost === s.pos) { s.event = null; notes.push('가짜 비행기를 그대로 뚫고 지나갔어요.'); }
+    if (s.event?.ghost === s.pos) { s.event = null; through = '가짜를 뚫고 '; }
     s.pos++;
   }
-  notes.push(move ? `엔진 합 ${total}, ${move}칸 나아갔어요.` : `엔진 합 ${total}, 제자리에 머물렀어요.`);
+  notes.push(move ? `엔진 합 ${total}, ${through}${move}칸 나아갔어요.` : `엔진 합 ${total}, 제자리에 머물렀어요.`);
 }
 
 function endRound(s) {
@@ -201,10 +201,14 @@ export function view(s, seat) {
   return out;
 }
 
-const span = a => a.length ? (a.length === 1 ? `${a[0]}` : `${a[0]}~${a.at(-1)}`) : null;
+export const span = a => a.length ? (a.length === 1 ? `${a[0]}` : `${a[0]}~${a.at(-1)}`) : null;
 const SIX = [1, 2, 3, 4, 5, 6];
+// 아직 놓지 않았으니 '나아갔어요'가 아니라 '나아가요'라고 말한다
+const SOON = [['나아가다 부딪혔어요', '나아가면 부딪혀요'], ['나아갔어요', '나아가요'], ['머물렀어요', '머물러요'], ['기울었어요', '기울어요'], ['기울지 않았어요', '기울지 않아요'], ['지나갔어요', '지나가요'], ['지나쳤어요', '지나쳐요'], ['잃었어요', '잃어요'], ['닿았어요', '닿아요'], ['끝났어요', '끝나요'], ['없었어요', '없어요'], ['내려앉았어요', '내려앉아요'], ['남아 있었어요', '남아 있어요'], ['칸이 남았어요', '칸이 남아요'], ['내려놓았어요', '내려놓아요']];
+const soon = t => SOON.reduce((x, [a, b]) => x.replaceAll(a, b), t);
+export function preview(s, seat, action) { const r = look(s, seat, action); return { ...r, text: soon(r.text) }; }
 // 놓기 전 결과 미리보기. view()로 가려진 상태에서도 쓸 수 있다.
-export function preview(s, seat, action) {
+function look(s, seat, action) {
   const next = act(s, seat, action), kind = action.slot.replace(/\d$/, ''), v = next.last.v, mate = PEOPLE[1 - seat].sub;
   const bad = next.result && !next.result.win;
   let text = next.last.notes.join(' ');

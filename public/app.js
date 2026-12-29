@@ -157,7 +157,7 @@ function cockpit({ game: s, seat }, legal) {
 }
 
 const PLACE = { axis: '기울기', engine: '엔진', gear: '바퀴', flap: '날개', brake: '브레이크', radio: '무전', coffee: '커피', drop: '바닥' };
-const said = (l, seat) => `${l.seat === seat ? '내가' : PEOPLE[l.seat].sub} ${PLACE[l.slot.replace(/\d$/, '')]}에 ${l.v}. ${l.notes.join(' ')}`;
+const said = (l, seat) => `${l.seat === seat ? '내가' : PEOPLE[l.seat].sub} ${PLACE[l.slot.replace(/\d$/, '')]}에 ${l.v}${l.delta ? `(커피 ${Math.abs(l.delta)}잔)` : ''}. ${l.notes.join(' ')}`;
 function todo(s) {
   const c = checklist(s), item = (ok, t) => `<span class="${ok ? 'ok' : ''}">${ok ? '✓ ' : ''}${t}</span>`;
   return `<div class="todo">${item(s.pos === runwayOf(s), s.pos === runwayOf(s) ? '활주로 도착' : `활주로까지 ${runwayOf(s) - s.pos}칸`)}${item(!c.planes, c.planes ? `비행기 ${c.planes}대` : '비행기 없음')}${item(!c.gears, c.gears ? `바퀴 ${c.gears}개 남음` : '바퀴 완료')}${item(!c.flaps, c.flaps ? `날개 ${c.flaps}개 남음` : '날개 완료')}${item(!c.tilt, c.tilt ? `기울기 ${Math.abs(c.tilt)}칸` : '수평')}${item(brakePower(s) === Math.max(...C.brakes), `제동력 ${brakePower(s)}`)}</div>`;
@@ -217,6 +217,7 @@ function render() {
     news.className = 'news' + (down || gone ? ' alert' : '');
     const text = down ? '연결이 끊겨 다시 연결하는 중이에요.' : gone ? `${PEOPLE[1 - m.seat].of} 연결이 끊겼어요. 돌아오면 이어서 해요.` : s.last ? said(s.last, m.seat) : s.phase === 'brief' ? airportName(s.airport) + '에 접근 중' : '주사위를 굴렸어요.';
     if (news.textContent !== text) news.textContent = text;
+    news.style.fontSize = ''; for (let px = 13.5; news.scrollWidth > news.clientWidth && px >= 11.5; px -= .5) news.style.fontSize = px + 'px'; // 끝에 있는 결과가 잘리지 않게
     cockpit(m, legal); tray(m, look); const live = heard(s, m.seat);
     if (s.phase !== 'over') { if (overSeen) { overSeen = false; sheet.hidden = true; } scenery(null); }
     else if (!overSeen) { overSeen = true; if (s.result.win && live && !calm) scenery(s); else setTimeout(() => now()?.game?.phase === 'over' && ending(now().game), live ? 1100 : 0); }

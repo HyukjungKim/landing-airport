@@ -444,7 +444,7 @@ function draw(ms) {
   shown = shown.filter(a => a.on > .02 || a.live);
   for (const a of shown) { a.z += (a.to - a.z) * k; a.on += ((a.live ? 1 : 0) - a.on) * k; }
   if (still) settle(flight); else stepFlight(flight, dt);
-  onSway((flight.target + (flight.roll.x - flight.target) * .3) / FLIGHT.tilt); // 자세계도 창밖과 함께 움직인다. 바람의 흔들림은 조금만 보여야 '수평'과 헷갈리지 않는다
+  onSway((flight.target + (flight.roll.x - flight.target) * .12) / FLIGHT.tilt); // 자세계도 창밖과 함께 움직인다. 바람의 흔들림은 조금만 보여야 '수평'과 헷갈리지 않는다
   if (!loc) return;
   const r = canvas.getBoundingClientRect(), q = Math.min(devicePixelRatio || 1, 2, Math.sqrt((r.width > 480 ? 900000 : 320000) / (r.width * r.height || 1))) * scale, w = Math.max(2, Math.round(r.width * q)), h = Math.max(2, Math.round(r.height * q));
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }

@@ -49,3 +49,16 @@ test('마지막 라운드에 착륙이 불가능해지는 수는 경고한다', 
   assert.ok(!preview(s({}, { engine: [null, 2], axis: [3, 3] }), 0, { die: 1, slot: 'engine' }).bad);
   assert.ok(preview(s({}, { axis: [null, 3], engine: [1, 1] }), 0, { die: 1, slot: 'axis' }).bad);
 });
+test('주사위를 놓는 동안에는 내가 지금 할 수 있는 일만 말한다', () => {
+  const s = (o, slots, mine = [1, 2, 3, 6]) => { const x = { ...g({ phase: 'place', ...o }), dice: [mine.map((v, id) => ({ id, v })), mine.map((v, id) => ({ id, v }))] }; Object.assign(x.slots, slots); return x; };
+  assert.match(advice(s({}, { engine: [1, null] }), 1)[0], /엔진에 4~6을 놓으면 1칸/); // 합 5~8
+  assert.ok(!advice(s({ tilt: 1 }, { axis: [4, null] }), 0).some(t => /기울기/.test(t))); // 내 기울기는 이미 놓았다
+  assert.ok(!advice(s({}, { engine: [4, null] }), 0).some(t => /엔진/.test(t)));
+  assert.match(advice(s({ event: { wind: 1 } }, { axis: [5, null] }, [1, 2]), 1)[0], /4가 필요한데 없어요. 가장 가까운 눈은 2예요/);
+  assert.ok(advice(s({}, {}), 0).some(t => /바퀴, 브레이크를/.test(t))); assert.ok(advice(s({}, {}), 1).some(t => /날개를/.test(t)));
+  assert.ok(advice(g({ round: 6, pos: 5 })).slice(0, 2).some(t => /브레이크를 미리/.test(t)));
+});
+test('미리보기는 아직 일어나지 않은 일로 말한다', () => {
+  const s = { ...g({}), phase: 'place', dice: [[4, 4].map((v, id) => ({ id, v })), [null]] }; s.slots.engine = [null, 3];
+  assert.match(preview(s, 0, { die: 0, slot: 'engine' }).text, /1칸 나아가요/);
+});
