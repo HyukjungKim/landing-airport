@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "bake": "node tools/bake.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "test": "node --test test/*.test.js",

@@ -1,8 +1,9 @@
 import { AIRPORTS, CONFIG as C, PEOPLE } from './config.js';
 import { act, brakePower, canDrop, checklist, limits, newGame, preview, radioCell, ready, slotsFor, brokenOf, roundsOf, runwayOf, windOf } from './engine.js';
+import { mountCabin } from './cabin.js';
 import { haunt, mute, omen, wake } from './sound.js';
 import { DEVICE, WHY, advice, alertOf } from './advice.js';
-import { attitude, badge, cup, die, cockpitArt, navArt, synoptic } from './art.js';
+import { attitude, badge, cup, die, navArt, synoptic } from './art.js';
 import { mountSky, setSky, watchSway } from './sky.js';
 
 const $ = (q, el = document) => el.querySelector(q), app = $('#app'), sheet = $('#sheet');
@@ -18,7 +19,7 @@ let lesson = null; // 연습 라운드
 let sel = null; // { die, delta, slot }
 let overSeen = false, lastOmen = 0;
 let quiet = store(localStorage, 'quiet') === true; mute(quiet);
-const WINDOW = `<div class="glass">${cockpitArt(0)}</div>`;
+const WINDOW = `<div class="glass"></div>`;
 const now = () => lesson ? { game: lesson.game, seat: 0, here: [true, true] } : net?.msg;
 
 /* ---------- 연결 ---------- */
@@ -109,7 +110,7 @@ function lobby({ seat, here, joined, code, airport: id }) {
 const lessonStep = () => lesson && lesson.steps[lesson.n];
 function frame() {
   if ($('.game')) return;
-  app.innerHTML = `<main class="game"><header class="bar"></header><div class="glass">${cockpitArt(now().seat)}<div class="lamps"></div></div><div class="nav"></div><div class="news" aria-live="polite"></div>
+  app.innerHTML = `<main class="game"><header class="bar"></header><div class="glass"><div class="lamps"></div></div><div class="nav"></div><div class="news" aria-live="polite"></div>
     <section class="deck" aria-label="조종석 계기판">
       <div class="line duo"><div class="group c0" data-g="axis0"></div><div class="dial" id="tilt"></div><div class="group c1" data-g="axis1"></div></div>
       <div class="line duo"><div class="group c0" data-g="engine0"></div><div class="dial" id="engine"></div><div class="group c1" data-g="engine1"></div></div>
@@ -220,6 +221,7 @@ function render() {
   }
   if (!m?.game) setSky({ pos: 4.9, planes: [0, 0, 0, 0, 0, 1], fog: .75, place: airport(m ? m.airport : port).scene });
   mountSky($('.glass'));
+  mountCabin($('.glass'), place.scene, m?.game ? m.seat : 0);
   if (focus && document.activeElement === document.body) $(focus)?.focus({ preventScroll: true });
 }
 
