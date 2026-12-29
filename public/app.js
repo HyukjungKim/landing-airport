@@ -197,7 +197,7 @@ function render() {
     if (s.phase !== 'over') { if (overSeen) { overSeen = false; sheet.hidden = true; } }
     else if (!overSeen) { overSeen = true; setTimeout(() => now()?.game?.phase === 'over' && ending(now().game), 1100); }
   }
-  if (!m?.game) setSky({ pos: 3.4, planes: [0, 0, 0, 0, 1], fog: .75 });
+  if (!m?.game) setSky({ pos: 3.4, planes: [0, 0, 0, 0, 0, 1], fog: .75 });
   mountSky($('.glass'));
   if (focus && document.activeElement === document.body) $(focus)?.focus({ preventScroll: true });
 }
