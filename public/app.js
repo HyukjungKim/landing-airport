@@ -1,5 +1,6 @@
 import { AIRPORTS, CONFIG as C, PEOPLE } from './config.js';
 import { act, brakePower, canDrop, checklist, limits, newGame, preview, radioCell, ready, slotsFor, brokenOf, roundsOf, runwayOf, windOf } from './engine.js';
+import { haunt, mute, omen, wake } from './sound.js';
 import { DEVICE, WHY, advice, alertOf } from './advice.js';
 import { attitude, badge, cup, die, frameArt, navArt, synoptic } from './art.js';
 import { mountSky, setSky, watchSway } from './sky.js';
@@ -7,7 +8,7 @@ import { mountSky, setSky, watchSway } from './sky.js';
 const $ = (q, el = document) => el.querySelector(q), app = $('#app'), sheet = $('#sheet');
 const store = (box, k, v) => { try { if (v === undefined) return JSON.parse(box.getItem('fog.' + k)); v === null ? box.removeItem('fog.' + k) : box.setItem('fog.' + k, JSON.stringify(v)); } catch { return null; } };
 const airport = id => AIRPORTS.find(a => a.id === id && a.open) || AIRPORTS[0], airportName = id => airport(id).name;
-const ports = id => `<div class="picker"><ul class="ports" aria-label="공항 고르기">${AIRPORTS.map((a, i) => `<li><button data-port="${a.id}" aria-pressed="${a.id === id}"><b>${a.name}</b><span>${i + 1}단계 ${a.level}</span><span class="tag">${a.tag}</span></button></li>`).join('')}</ul><p class="small">${airport(id).about}</p></div>`;
+const ports = id => `<div class="picker"><ul class="ports" aria-label="공항 고르기">${AIRPORTS.map((a, i) => `<li><button data-port="${a.id}" aria-pressed="${a.id === id}"><b>${a.name}</b><span>${a.special ? '번외' : `${i + 1}단계`} ${a.level}</span><span class="tag">${a.tag}</span></button></li>`).join('')}</ul><p class="small">${airport(id).about}</p></div>`;
 let port = airport(store(localStorage, 'port')).id;
 let toastTimer;
 const toast = t => { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), 3500); };
@@ -15,7 +16,8 @@ const toast = t => { const el = $('#toast'); el.textContent = t; el.classList.ad
 let net = null; // { code, token, ws, msg, up }
 let lesson = null; // 연습 라운드
 let sel = null; // { die, delta, slot }
-let overSeen = false;
+let overSeen = false, lastOmen = 0;
+let quiet = store(localStorage, 'quiet') === true; mute(quiet);
 const WINDOW = `<div class="glass">${frameArt}</div>`;
 const now = () => lesson ? { game: lesson.game, seat: 0, here: [true, true] } : net?.msg;
 
@@ -185,6 +187,8 @@ function guideFor(step, d, look) {
 const ok = (s, d, delta) => Math.abs(delta) <= s.coffee && d.v + delta >= 1 && d.v + delta <= 6;
 
 function render() {
+  const place = airport(now()?.game?.airport ?? net?.msg?.airport ?? port), spooky = place.id === 'shadow' && !!now()?.game;
+  haunt(spooky);
   const m = now(), key = document.activeElement?.dataset;
   const focus = key && (key.do ? `[data-do="${key.do}"]` : key.die ? `[data-die="${key.die}"]` : key.slot ? `[data-slot="${key.slot}"]` : key.step ? `[data-step="${key.step}"]` : null);
   if (!net && !lesson) home();
@@ -199,11 +203,13 @@ function render() {
     if (lesson && sel) legal = legal.filter(k => k === lessonStep()?.slot && sel.v === lessonStep().v);
     if (sel?.slot && !legal.includes(sel.slot)) sel.slot = null;
     const look = sel?.slot ? preview(s, m.seat, { die: sel.die, slot: sel.slot, delta: sel.delta }) : null;
-    $('.bar').innerHTML = `<b>${s.round}라운드</b><span class="pips" aria-hidden="true">${Array.from({ length: roundsOf(s) }, (_, i) => `<i class="${i + 1 < s.round ? 'past' : i + 1 === s.round ? 'now' : ''}"></i>`).join('')}</span><button class="icon" data-do="help">규칙</button><button class="icon" data-do="menu">${lesson ? '나가기' : net.code}</button>`;
+    $('.game').classList.toggle('haunt', spooky);
+    const seen = s.event?.ghost !== undefined ? s.round : 0; if (seen && seen !== lastOmen) omen(); lastOmen = seen;
+    $('.bar').innerHTML = `<b>${s.round}라운드</b><span class="pips" aria-hidden="true">${Array.from({ length: roundsOf(s) }, (_, i) => `<i class="${i + 1 < s.round ? 'past' : i + 1 === s.round ? 'now' : ''}"></i>`).join('')}</span>${spooky ? `<button class="icon" data-do="sound" aria-pressed="${!quiet}">소리 ${quiet ? '끔' : '켬'}</button>` : ''}<button class="icon" data-do="help">규칙</button><button class="icon" data-do="menu">${lesson ? '나가기' : net.code}</button>`;
     $('.nav').innerHTML = navArt(s, sel?.slot?.startsWith('radio') ? radioCell(s, sel.v) : lessonStep()?.cell ?? null, runwayOf(s));
     const lost = s.result && !s.result.win, c = checklist(s), lamp = (on, k, t) => `<i class="${on ? k : ''}">${t}</i>`;
-    $('.lamps').innerHTML = lamp(s.planes[s.pos] > 0, 'red', '앞 비행기') + lamp(Math.abs(s.tilt) >= 2, 'red', '기울기') + lamp(!c.gears, 'green', '바퀴 완료') + lamp(!c.flaps, 'green', '날개 완료') + (airport(s.airport).weather ? lamp(windOf(s) || brokenOf(s), 'amber', windOf(s) ? `강풍 ${windOf(s) < 0 ? '◀' : '▶'}${Math.abs(windOf(s))}` : brokenOf(s) ? `${DEVICE[brokenOf(s)]} 고장` : '날씨 맑음') : '');
-    setSky({ pos: s.pos, tilt: s.tilt, planes: s.planes, runway: runwayOf(s), place: airport(s.airport).scene, fog: airport(s.airport).fog * (s.result?.win ? .25 : 1), alarm: lost ? 1 : 0, gears: C.gears.length - c.gears, flaps: s.flaps.length, landed: !!s.result?.win, live: true, wind: windOf(s), strike: brokenOf(s) ? s.round : 0 });
+    $('.lamps').innerHTML = lamp(s.planes[s.pos] > 0, 'red', '앞 비행기') + lamp(Math.abs(s.tilt) >= 2, 'red', '기울기') + lamp(!c.gears, 'green', '바퀴 완료') + lamp(!c.flaps, 'green', '날개 완료') + (airport(s.airport).weather ? lamp(windOf(s) || brokenOf(s) || s.event?.ghost !== undefined, spooky ? 'ghost' : 'amber', spooky ? (s.event?.ghost === true ? '가짜 있음' : s.event?.ghost >= 0 ? '가짜 보임' : '조용함') : windOf(s) ? `강풍 ${windOf(s) < 0 ? '◀' : '▶'}${Math.abs(windOf(s))}` : brokenOf(s) ? `${DEVICE[brokenOf(s)]} 고장` : '날씨 맑음') : '');
+    setSky({ pos: s.pos, tilt: s.tilt, planes: s.planes, runway: runwayOf(s), place: airport(s.airport).scene, fog: airport(s.airport).fog * (s.result?.win ? .25 : 1), alarm: lost ? 1 : 0, gears: C.gears.length - c.gears, flaps: s.flaps.length, landed: !!s.result?.win, live: true, wind: windOf(s), strike: brokenOf(s) || seen ? s.round : 0 });
     const news = $('.news'), down = net && !net.up, gone = net && !m.here[1 - m.seat];
     news.className = 'news' + (down || gone ? ' alert' : '');
     const text = down ? '연결이 끊겨 다시 연결하는 중이에요.' : gone ? `${PEOPLE[1 - m.seat].of} 연결이 끊겼어요. 돌아오면 이어서 해요.` : s.last ? said(s.last) : s.phase === 'brief' ? airportName(s.airport) + '에 접근 중' : '주사위를 굴렸어요.';
@@ -232,7 +238,7 @@ const CHEAT = `<dl class="cheat">
   <div><dt>필요한 눈이 없다</dt><dd><b>커피</b> 1잔으로 눈을 1 바꾸기</dd></div>
   <div><dt>착륙 준비</dt><dd><b>바퀴, 날개, 브레이크</b> 남는 주사위로 미리</dd></div></dl>`;
 const help = () => { const s = now()?.game || {}; open(`<h2>이럴 땐 여기에 놓아요</h2><p>${roundsOf(s)}라운드 안에 활주로까지 ${runwayOf(s)}칸을 날아가 수평으로 내려앉으면 성공이에요.</p>${CHEAT}
-  <div><h3>천재지변이 있는 공항</h3><ul><li><b>강풍</b>: 두 사람이 기울기를 다 놓는 순간, 정해진 쪽으로 더 기울어요. 방향은 작전 회의 때 알려 줘요.</li><li><b>번개</b>: 장치 하나가 그 라운드 동안 고장 나요. 무전, 커피, 바퀴, 날개, 브레이크가 한 번씩 순서 없이 고장 나고, 첫 라운드와 마지막 라운드에는 치지 않아요.</li></ul></div>
+  <div><h3>천재지변이 있는 공항</h3><ul><li><b>강풍</b>: 두 사람이 기울기를 다 놓는 순간, 정해진 쪽으로 더 기울어요. 방향은 작전 회의 때 알려 줘요.</li><li><b>번개</b>: 장치 하나가 그 라운드 동안 고장 나요. 무전, 커피, 바퀴, 날개, 브레이크가 한 번씩 순서 없이 고장 나고, 첫 라운드와 마지막 라운드에는 치지 않아요.</li><li><b>가짜 비행기</b>: 라운드마다 하나씩 나타나고, 한 사람에게만 점선으로 보여요. 짝에게는 진짜처럼 보여요. 부딪히지 않으니 그냥 지나가도 되고, 무전을 쓰면 헛수고예요. 주사위를 굴린 뒤에 나타날 때도 있으니, 작전 회의 때 본 위치를 외워 두세요.</li></ul></div>
   <div><h3>한 라운드</h3><p>각자 주사위 ${C.dice}개를 굴려 번갈아 하나씩 놓아요. 굴린 뒤에는 서로 말하지 않아요.</p></div>
   <div><h3>자세한 규칙</h3><ul><li>엔진: 처음에는 합이 ${C.engine.low} 이하면 제자리, ${C.engine.high} 이하면 1칸, 넘으면 2칸 가요.</li><li>바퀴는 하나마다 제자리 범위를, 날개는 하나마다 1칸 범위를 1씩 늘려요.</li><li>브레이크는 2, 4, 6 순서예요. 마지막에 채운 숫자가 멈추는 힘이에요.</li><li>비행기가 있는 칸에서 나아가거나 활주로를 지나치면 충돌해요.</li></ul></div>
   <div><h3>착륙하려면</h3><p>마지막 라운드를 활주로에서 시작해야 해요. 끝날 때 다른 비행기가 없고, 수평이고, 바퀴와 날개가 끝났고, 엔진 합이 제동력 이하면 성공이에요.</p></div>
@@ -267,6 +273,7 @@ function lessonMove(action) {
 const guard = f => async (...a) => { try { await f(...a); } catch (e) { toast(e.message); } };
 let making = false;
 const DO = {
+  sound: () => { quiet = !quiet; store(localStorage, 'quiet', quiet); mute(quiet); render(); },
   create: guard(async () => { if (making) return; making = true; try { enter(await api('/api/rooms', { airport: port })); } finally { making = false; } }),
   resume: guard(async () => join(store(localStorage, 'seat')?.code)),
   lesson: startLesson,
@@ -299,6 +306,7 @@ async function join(code) {
   enter(await api(`/api/rooms/${code}/join`, old?.code === code ? { token: old.token } : {}).catch(e => { if (old?.code === code && /없는 방/.test(e.message)) { store(localStorage, 'seat', null); render(); } throw e; }));
 }
 document.addEventListener('click', e => {
+  wake();
   const b = e.target.closest('button');
   if (e.target === sheet && !sheet.dataset.keep) return DO.close();
   if (b?.dataset.port) {

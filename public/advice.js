@@ -16,7 +16,10 @@ const side = n => n < 0 ? '왼쪽' : '오른쪽';
 export const DEVICE = { radio: '무전', coffee: '커피', gear: '바퀴', flap: '날개', brake: '브레이크' };
 // 이번 라운드의 천재지변
 export function alertOf(s) {
-  const w = windOf(s), b = brokenOf(s);
+  const w = windOf(s), b = brokenOf(s), g = s.event?.ghost, talk = s.phase === 'brief';
+  if (s.event?.omen) return '너무 조용해요. 지금 비행기들의 위치를 둘 다 외워 두세요.';
+  if (g === true) return talk ? '가짜 비행기가 하나 섞였어요. 짝은 알아요. 물어보세요!' : '가짜 비행기가 하나 있어요. 기억을 믿으세요.';
+  if (g >= 0) return `${g - s.pos + 1}번 칸에 가짜 비행기가 있어요. ${talk ? '내 눈에만 보여요. 짝에게 알려 주세요!' : '짝은 진짜로 보고 있어요.'}`;
   if (w) return `강풍! 이번 라운드는 ${side(w)}으로 ${Math.abs(w)}칸 밀려요.`;
   if (b) return `번개! 이번 라운드에는 ${DEVICE[b]} 칸이 고장 났어요.`;
   return null;
@@ -45,5 +48,5 @@ export function advice(s) {
   if (s.round < roundsOf(s) && s.planes[s.pos + 1]) out.push(`${moved ? '앞' : '다음'} 칸에 비행기가 있어요. 무전 2로 미리 치워요.`);
   if (s.round < roundsOf(s) && moved && s.planes[s.pos]) out.unshift('지금 칸에 비행기가 있어요. 무전 1로 치워 둬요.');
   if (s.gears.includes(null) || s.flaps.length < C.flaps.length) out.push('남는 주사위로 바퀴와 날개를 준비해요.');
-  return out;
+  return s.event?.ghost === true ? out.map(t => /비행기/.test(t) ? t + ' 그런데 진짜일까요?' : t) : out;
 }

@@ -20,19 +20,29 @@ function forecast(a, rounds, rng) {
     for (const bolt of C.bolts) out[free.splice(Math.floor(rng() * free.length), 1)[0]] = { bolt };
   }
   if (has('wind')) for (let i = 0; i < rounds; i++) if (!out[i]) { const w = a.winds ?? C.winds, wind = w[Math.floor(rng() * w.length)]; if (wind) out[i] = { wind }; }
+  // 마지막 라운드를 빼고 라운드마다 가짜 비행기 하나. 진실은 seer 자리에만 보인다
+  if (has('ghost')) for (let i = 0; i < rounds - 1; i++) out[i] = { spook: rng(), seer: rng() < .5 ? 0 : 1, late: i + 1 >= C.ghost.from && rng() < C.ghost.late };
   return out;
+}
+// 라운드가 시작될 때 이번 일을 꺼낸다. 가짜는 무전이 닿는 칸 가운데 자리가 남은 곳에 나타난다
+function arrive(s) {
+  const e = s.events?.[s.round - 1] ?? null;
+  if (e?.spook === undefined) { s.event = e; return s; }
+  const cells = s.planes.map((n, i) => i).filter(i => i >= s.pos && i < s.pos + 6 && s.planes[i] < 2);
+  s.event = cells.length ? { ghost: cells[Math.floor(e.spook * cells.length)], seer: e.seer, late: e.late } : null;
+  return s;
 }
 
 export function newGame({ airport = 'cat', layout, rng = Math.random } = {}) {
   const a = AIRPORTS.find(x => x.id === airport && x.open);
   if (!a) throw new Error('아직 갈 수 없는 공항이에요');
   const rounds = a.rounds ?? C.rounds, events = forecast(a, rounds, rng);
-  return {
-    rounds, runway: a.runway ?? C.runway, events, event: events[0],
+  return arrive({
+    rounds, runway: a.runway ?? C.runway, events, event: null,
     airport, seq: 0, round: 1, phase: 'brief', ready: [false, false], dice: [[], []], turn: 0,
     pos: 0, planes: [...(layout || a.layouts[Math.floor(rng() * a.layouts.length)])], tilt: 0,
     gears: C.gears.map(() => null), flaps: [], brakes: [], coffee: 0, slots: emptySlots(), last: null, result: null,
-  };
+  });
 }
 
 export const firstSeat = round => (round - 1) % 2;
@@ -112,7 +122,9 @@ export function act(state, seat, action) {
   else if (kind === 'radio') {
     s.slots.radio[seat][+slot[5]] = v;
     const cell = radioCell(s, v);
-    if (s.planes[cell]) { s.planes[cell]--; notes.push(`${v}번째 칸의 비행기가 비켜 갔어요.`); } else notes.push(`${v}번째 칸에는 비행기가 없었어요.`);
+    if (s.planes[cell]) { s.planes[cell]--; notes.push(`${v}번째 칸의 비행기가 비켜 갔어요.`); }
+    else if (s.event?.ghost === cell) { s.event = null; notes.push('대답이 없어요. 가짜 비행기가 안개로 흩어졌어요.'); }
+    else notes.push(`${v}번째 칸에는 비행기가 없었어요.`);
   } else if (kind === 'coffee') { s.coffee++; notes.push('커피를 한 잔 내렸어요.'); }
   else notes.push('놓을 곳이 없어 내려놓았어요.');
   s.last = { seat, slot, v, delta, round: s.round, notes };
@@ -138,6 +150,7 @@ function thrust(s, notes) {
   for (let i = 0; i < move; i++) {
     if (s.planes[s.pos]) return fail(s, 'collision', '앞을 막은 비행기를 비키게 하지 않고 나아가다 부딪혔어요.');
     if (s.pos === runwayOf(s)) return fail(s, 'overshoot', '속도를 줄이지 못해 활주로를 지나쳤어요.');
+    if (s.event?.ghost === s.pos) { s.event = null; notes.push('가짜 비행기를 그대로 뚫고 지나갔어요.'); }
     s.pos++;
   }
   notes.push(move ? `엔진 합 ${total}, ${move}칸 나아갔어요.` : `엔진 합 ${total}, 제자리에 머물렀어요.`);
@@ -147,7 +160,7 @@ function endRound(s) {
   for (const seat of [0, 1]) for (const [k, name] of [['axis', '기울기'], ['engine', '엔진']])
     if (s.slots[k][seat] === null) return fail(s, 'missing', `${PEOPLE[seat].of} ${name} 칸이 빈 채로 라운드가 끝났어요.`);
   if (s.round === roundsOf(s)) return land(s);
-  s.round++; s.phase = 'brief'; s.ready = [false, false]; s.slots = emptySlots(); s.event = s.events?.[s.round - 1] ?? null;
+  s.round++; s.phase = 'brief'; s.ready = [false, false]; s.slots = emptySlots(); arrive(s);
   if (s.round === roundsOf(s) && s.pos !== runwayOf(s)) fail(s, 'late', `마지막 라운드가 됐는데 활주로까지 ${runwayOf(s) - s.pos}칸이 남았어요.`);
 }
 
@@ -176,7 +189,12 @@ function land(s) {
 // 한 사람에게 보내도 되는 상태. 상대의 남은 주사위는 개수만 남긴다.
 export function view(s, seat) {
   const { events, ...open } = s; // 앞으로 올 천재지변은 알려 주지 않는다
-  return { ...open, dice: s.dice.map((d, i) => i === seat ? d : d.map(() => null)) };
+  const out = { ...open, dice: s.dice.map((d, i) => i === seat ? d : d.map(() => null)) }, e = s.event;
+  if (e?.ghost === undefined || s.phase === 'over') return out;
+  if (e.late && s.phase === 'brief') out.event = { omen: true };
+  else if (e.seer === seat) out.event = { ghost: e.ghost }; // 어느 것이 가짜인지 안다
+  else { out.event = { ghost: true }; out.planes = s.planes.map((n, i) => n + (i === e.ghost ? 1 : 0)); } // 가짜가 진짜처럼 보인다
+  return out;
 }
 
 const span = a => a.length ? (a.length === 1 ? `${a[0]}` : `${a[0]}~${a.at(-1)}`) : null;
@@ -186,10 +204,11 @@ export function preview(s, seat, action) {
   const next = act(s, seat, action), kind = action.slot.replace(/\d$/, ''), v = next.last.v, mate = PEOPLE[1 - seat].sub;
   const bad = next.result && !next.result.win;
   let text = next.last.notes.join(' ');
-  if (bad) text = next.result.text;
+  const doubt = s.event?.ghost === true;
+  if (bad) text = doubt && next.result.code === 'collision' ? '앞의 비행기가 진짜라면 부딪혀요. 가짜라면 지나갈 수 있어요.' : next.result.text;
   else if (next.result) text = next.result.text;
   else if (kind === 'coffee') text = '커피 1잔을 얻어요. 나중에 주사위 눈을 1 바꿀 수 있어요.';
-  else if (kind === 'radio') text = s.planes[radioCell(s, v)] ? `${v}번 칸의 비행기가 비켜요. 그 칸을 지나도 안전해져요.` : `${v}번 칸에는 비행기가 없어요. 놓아도 효과가 없어요.`;
+  else if (kind === 'radio') text = s.planes[radioCell(s, v)] ? `${v}번 칸의 비행기가 비켜요. 그 칸을 지나도 안전해져요.${doubt ? ' 가짜라면 헛수고예요.' : ''}` : `${v}번 칸에는 비행기가 없어요. 놓아도 효과가 없어요.`;
   else if (kind === 'gear' || kind === 'flap') text = `착륙 준비 하나 완료! ${next.last.notes[0]}`;
   else if (kind === 'brake') text = `마지막 라운드에 엔진 합 ${v}까지 멈출 수 있어요.`;
   else if (kind === 'axis' && s.slots.axis[1 - seat] === null) {

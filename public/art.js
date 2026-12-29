@@ -21,6 +21,7 @@ export function navArt(s, hit, runway) {
     return `<g transform="translate(${X(i)} 0)">${hit === i ? `<rect x="${-w}" y="1.500" width="${w * 2}" height="47" rx="6" fill="#4fd8ff22" stroke="#4fd8ff" stroke-width="2"/>` : ''}
       ${i === s.pos || i === runway ? '' : `<circle cy="32" r="3.500" fill="${k < 1 ? '#5b6670' : '#c86fd6'}"/>`}
       ${Array.from({ length: n }, (_, j) => `<path d="M${(j - (n - 1) / 2) * Math.min(17, gap * .4)} 4l7 7-7 7-7-7z" fill="${warn ? '#ff5a4d' : '#ffb638'}"/>`).join('')}
+      ${s.event?.ghost === i ? `<path d="M${n * Math.min(17, gap * .4) / 2 + (n ? 3 : 0)} 4l7 7-7 7-7-7z" fill="none" stroke="#9fb8a8" stroke-width="1.500" stroke-dasharray="3 2"/>` : ''}
       ${i === s.pos ? '<path d="M0 22l3 6 10 6v3l-10-2-1 5 3 3H-5l3-3-1-5-10 2v-3l10-6z" transform="translate(0 6.500) scale(.8) rotate(90 0 32)" fill="#fff"/>' : ''}
       ${near ? `<text x="${i === runway ? 21 : k === 1 ? -15 : 0}" y="${i === runway ? 22 : 49}" text-anchor="middle" class="num">${k}</text>` : ''}</g>`;
   }).join('')}</svg>`;

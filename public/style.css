@@ -122,3 +122,6 @@ h1, h2 { font-weight: 700; line-height: 1.25; text-wrap: balance; letter-spacing
 #toast.on { opacity: 1; }
 @media (max-height: 720px) { .tray { height: calc(188px + env(safe-area-inset-bottom)); padding-top: 5px; padding-bottom: calc(7px + env(safe-area-inset-bottom)); gap: 4px; } .hand { min-height: 48px; } .hand .d { width: 46px; height: 46px; } .who { min-height: 22px; } .tray .btn { min-height: 44px; } .coach { padding: 4px 10px; font-size: 13.500px; line-height: 1.35; min-height: 64px; } .tip { font-size: 14px; line-height: 1.35; } .nav svg { height: 44px; } .brief { gap: 1px; } .brief h2 { font-size: 17px; } .deck { padding: 4px 10px; gap: 4px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+.ports li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.lamps .ghost { background: #243029; color: #b9e0c6; font-weight: 700; } .haunt { filter: saturate(.72); } .haunt .deck, .haunt .lamps { animation: failing 11s linear infinite; }
+@keyframes failing { 0%, 61%, 66%, 71%, 100% { opacity: 1; } 63.500% { opacity: .62; } 68.500% { opacity: .74; } } /* 전등이 약해지는 정도로만. 빠르게 깜빡이지 않는다 */

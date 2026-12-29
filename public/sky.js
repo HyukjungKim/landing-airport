@@ -7,14 +7,16 @@ import { newFlight, nudge, settle, stepFlight } from './flight.js';
 
 const FRAG = `
 precision highp float;
-uniform vec2 uRes; uniform float uTime, uRoll, uProg, uFog, uAlarm; uniform vec3 uSway; uniform float uFlow, uD, uLand; uniform vec4 uI[7]; uniform float uA[7]; uniform vec4 uT[10]; uniform float uPlace, uWind, uFlash, uGust; uniform vec2 uBolt;
+uniform vec2 uRes; uniform float uTime, uRoll, uProg, uFog, uAlarm; uniform vec3 uSway; uniform float uFlow, uD, uLand; uniform vec4 uI[7]; uniform float uA[7]; uniform vec4 uT[10]; uniform float uPlace, uWind, uFlash, uGust; uniform vec2 uBolt; uniform vec4 uShade;
 // 공항마다 다른 풍경. 0 고양이섬, 1 구름시장(노을, 계단 언덕, 풍등), 2 등대섬(달 없는 밤, 절벽, 큰 등대),
-// 3 바람골(모래빛 새벽, 협곡, 날리는 모래바람), 4 천둥고개(먹구름, 비, 번개), 5 얼음섬(오로라, 눈 덮인 산, 유빙)
+// 3 바람골(모래빛 새벽, 협곡, 날리는 모래바람), 4 천둥고개(먹구름, 비, 번개), 5 얼음섬(오로라, 눈 덮인 산, 유빙),
+// 6 폐공항(녹슨 달, 짙은 안개, 꺼져 가는 불빛, 바다에 서 있는 그림자)
 #define MARKET (uPlace>.5&&uPlace<1.5)
 #define NIGHT (uPlace>1.5&&uPlace<2.5)
 #define CANYON (uPlace>2.5&&uPlace<3.5)
 #define STORM (uPlace>3.5&&uPlace<4.5)
-#define AURORA (uPlace>4.5)
+#define AURORA (uPlace>4.5&&uPlace<5.5)
+#define HAUNT (uPlace>5.5)
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y); }
 float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*noise(p); p=mat2(1.6,1.2,-1.2,1.6)*p; a*=.5; } return s; }
@@ -35,6 +37,7 @@ vec3 sky(vec3 d){ // 달 원반은 따로 그린다
   if(CANYON) c=mix(vec3(.36,.315,.225),vec3(.040,.085,.115),pow(h,.36));
   if(STORM) return mix(vec3(.105,.125,.130),vec3(.020,.026,.036),pow(h,.38))*(1.+uFlash*3.2);
   if(AURORA) return mix(vec3(.050,.095,.120),vec3(.006,.014,.034),pow(h,.42))+curtain(d);
+  if(HAUNT) return mix(vec3(.066,.078,.070),vec3(.010,.013,.014),pow(h,.40))+vec3(.30,.075,.045)*(.30*pow(max(dot(d,normalize(MOON)),0.),60.)+.10*pow(max(dot(d,normalize(MOON)),0.),9.));
   if(NIGHT) return mix(vec3(.070,.095,.145),vec3(.007,.012,.032),pow(h,.40));
   float m=max(dot(d,normalize(MOON)),0.);
   c+=vec3(.75,.80,.90)*(.14*pow(m,160.)+.10*pow(m,18.));
@@ -101,12 +104,14 @@ float mainH(vec2 p,float len,float y){
     else if(CANYON){ float x=abs(p.x)-31.+4.*(noise(vec2(p.y*.05,sign(p.x)*3.))-.5); h=(p.x<0.?21.:18.)*smoothstep(-15.,-3.,x)*(.78+.35*noise(vec2(p.y*.035+3.,sign(p.x))))*smoothstep(len*.485,len*.37,length(p-vec2(0.,len*.60))+(noise(p*.09)-.5)*7.); env=(h*1.12+2.6)*side; }
     else if(STORM){ h=25.*exp(-pow((q.x+33.)/12.,2.)-pow((q.y-4.)/24.,2.))+15.*exp(-pow((q.x-28.)/8.,2.)-pow((q.y+12.)/18.,2.))+21.*exp(-pow((q.x-42.)/10.,2.)-pow((q.y-12.)/26.,2.)); env=(h*1.75+2.)*side; }
     else if(AURORA){ h=26.*exp(-pow((q.x+38.)/19.,2.)-pow((q.y-10.)/34.,2.))+24.*exp(-pow((q.x-40.)/18.,2.)-pow((q.y-6.)/36.,2.)); env=(h*1.55+2.)*side; }
+    else if(HAUNT){ h=13.*exp(-pow((q.x+38.)/15.,2.)-pow(q.y/40.,2.))+17.*exp(-pow((q.x-36.)/13.,2.)-pow((q.y-8.)/30.,2.)); env=(h*1.6+4.)*side; }
     else { top=smoothstep(9.,4.5,length(p-vec2(BIG.x,len*BIG.y))); h=24.*exp(-pow((q.x+36.)/13.,2.)-pow((q.y-8.)/28.,2.))+19.*exp(-pow((q.x-31.)/11.,2.)-pow(q.y/32.,2.)); env=(h*1.75+2.)*side+top*14.; }
     if(y>env) return env;
     float in1=smoothstep(0.,-9.,mainEdge(p,len)); if(in1<=0.) return -.2;
     if(MARKET){ h*=.60+.55*ridge(p*.045+4.); float st=h/2.6; h=(floor(st)+smoothstep(.62,1.,fract(st)))*2.6+smoothstep(.55,.70,noise(p*.16+2.))*(.5+1.1*noise(p*1.1)); } // 계단 언덕
     else if(CANYON){ float n=noise(p*.35)*.8+noise(p*.55+4.)*1.2; float st=h/4.2; h=(floor(st)+smoothstep(.30,.95,fract(st)))*4.2; h=max(0.,h-1.1+n*step(.6,h)); } // 층층이 깎인 붉은 벽
     else if(AURORA) h*=.34+.95*ridge(p*.052+2.4);
+    else if(HAUNT){ h*=.40+.90*ridge(p*.07+9.4); float dead=noise(p*1.25+5.); h+=step(.70,dead)*smoothstep(.45,.62,noise(p*.13))*3.2; } // 말라 죽은 나무
     else if(STORM) h*=.20+1.2*ridge(p*.095+8.3);
     else { h*=.22+1.15*ridge(p*.080+6.1); h+=noise(p*.8)*.5; h=mix(h,12.,top); } // 깎아지른 절벽
     return h*side*in1-.12;
@@ -134,6 +139,7 @@ vec3 landColor(vec3 P,vec3 N,vec3 d,float i,float t){
   float ao=clamp(.45+.12*P.y+.35*up,0.,1.),dif=max(dot(N,normalize(K)),0.),fre=pow(1.-max(dot(N,-d),0.),4.);
   if(CANYON){ float band=noise(vec2(P.y*1.7+noise(P.xz*.12)*2.,3.)); al=mix(al,mix(vec3(.26,.125,.070),vec3(.42,.27,.165),band)*(.75+.4*noise(P.xz*1.4+P.y)),smoothstep(.93,.72,up)*.92); return al*(vec3(1.18,.98,.72)*dif*1.1+vec3(.23,.25,.27)*ao)+vec3(.24,.20,.14)*fre*.35*dif; }
   if(STORM) return al*(vec3(.36,.42,.48)*dif+vec3(.19,.22,.26)*ao+vec3(1.5,1.65,2.)*uFlash*(.3+dif))+vec3(.12,.14,.17)*fre*.4;
+  if(HAUNT) return al*vec3(.80,.80,.74)*(vec3(.40,.24,.20)*dif+vec3(.14,.16,.15)*ao)+vec3(.10,.07,.06)*fre*.35;
   if(AURORA){ float snow=smoothstep(.40,.66,up+(noise(P.xz*.9)-.5)*.32)*smoothstep(.2,1.,P.y+noise(P.xz*.6)); al=mix(al*.9,vec3(.62,.70,.80),snow); return al*(vec3(.40,.54,.55)*dif+vec3(.20,.27,.33)*ao)+vec3(.06,.16,.13)*fre*.5; }
   if(MARKET) return al*(vec3(1.10,.76,.62)*dif*1.05+vec3(.30,.21,.29)*ao)+vec3(.30,.17,.16)*fre*.35*dif;
   if(NIGHT) return al*(vec3(.42,.50,.66)*dif+vec3(.17,.21,.30)*ao)+vec3(.09,.12,.18)*fre*.35;
@@ -143,7 +149,7 @@ mat3 pose(vec4 a,float i){ // 비스듬히 위에서 본 자세. 저마다 조�
   float y=(a.x<0.?1.:-1.)*.46,q=.30,r=sin(uTime*.55+i*2.1)*.07,cy=cos(y),sy=sin(y),cq=cos(q),sq=sin(q),cr=cos(r),sr=sin(r);
   return mat3(cr,sr,0.,-sr,cr,0.,0.,0.,1.)*mat3(1.,0.,0.,0.,cq,sq,0.,-sq,cq)*mat3(cy,0.,sy,0.,1.,0.,-sy,0.,cy);
 }
-float stars(vec3 d){ vec2 q=d.xy/d.z*46.; vec2 g=floor(q); float r=hash(g); vec2 o=vec2(hash(g+7.),hash(g+13.))*.7+.15; return step(NIGHT||AURORA?.78:STORM?1.1:CANYON?.96:MARKET?.95:.90,r)*smoothstep(.10,.0,length(fract(q)-o))*(.4+.6*hash(g+3.))*(.8+.2*sin(uTime*2.+r*90.)); }
+float stars(vec3 d){ vec2 q=d.xy/d.z*46.; vec2 g=floor(q); float r=hash(g); vec2 o=vec2(hash(g+7.),hash(g+13.))*.7+.15; return step(NIGHT||AURORA?.78:STORM||HAUNT?1.1:CANYON?.96:MARKET?.95:.90,r)*smoothstep(.10,.0,length(fract(q)-o))*(.4+.6*hash(g+3.))*(.8+.2*sin(uTime*2.+r*90.)); }
 float tiled(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); vec2 a=mod(i,289.),b=mod(i+1.,289.); return mix(mix(hash(a),hash(vec2(b.x,a.y)),f.x),mix(hash(vec2(a.x,b.y)),hash(b),f.x),f.y); }
 vec2 wave(vec2 p,float fade){ // 네 방향으로 흐르는 파도의 기울기
   vec2 n=vec2(0.); float t=uTime;
@@ -163,7 +169,7 @@ void main(){
   float alt=mix(15.,3.0,uProg)*(1.+uSway.z)*(1.-.45*uLand), D=uD, len=mix(120.,150.,uProg), W=5.2;
   float dens=uFog*mix(.0100,.0016,uProg);
   vec3 col; float t=2000.,veil=0.,fogPatch=0.;
-  vec3 lamp=vec3(1.,.72,.36); float moon=NIGHT||STORM||AURORA?0.:1.;
+  vec3 lamp=vec3(1.,.72,.36); float moon=NIGHT||STORM||AURORA?0.:1.; if(HAUNT) lamp=vec3(.84,.80,.40);
   if(rd.y<0.){
     t=alt/-rd.y; vec2 w=rd.xz*t; vec2 z=vec2(w.x,w.y+uFlow);
     vec2 n=wave(z*.55,1./(1.+t*.012)); vec3 N=normalize(vec3(-n.x,1.,-n.y));
@@ -172,7 +178,7 @@ void main(){
     col=mix(vec3(.010,.028,.042),sky(R),clamp(F,0.,.85));
     if(AURORA){ float fl=tiled(z*vec2(.085,.12))*.8+tiled(z*.40)*.2,wd=.015+t*.0006,ed=smoothstep(.64-wd,.64+wd,fl); col=mix(col,vec3(.24,.32,.37)*(.85+.3*tiled(z*.9)),ed*.8*smoothstep(260.,90.,t)); } // 떠다니는 유빙
     if(STORM) col+=vec3(.20,.23,.29)*uFlash*F;
-    col+=vec3(.95,.93,.82)*pow(max(dot(R,normalize(MOON)),0.),150.)*1.1*moon;
+    col+=vec3(.95,.93,.82)*pow(max(dot(R,normalize(MOON)),0.),150.)*1.1*moon*(HAUNT?vec3(.55,.14,.08):vec3(1.));
     col+=lamp*.55*exp(-abs(w.x+n.x*30.)*.16)*smoothstep(D-70.,D,w.y)*step(w.y,D)*(.35+2.2*max(n.y+.06,0.)*5.);
     // 섬과 활주로
     vec2 lp=vec2(w.x,w.y-D); float me=mainEdge(lp,len),aw=.25+t*.012,in1=smoothstep(aw,-aw,me),shore=me;
@@ -195,11 +201,11 @@ void main(){
   } else {
     vec3 mz=normalize(MOON),mx=normalize(cross(vec3(0.,1.,0.),mz)),my=cross(mz,mx); vec2 mu=vec2(dot(rd,mx),dot(rd,my))/MR; float ml=length(mu);
     col=sky(rd); float disc=dot(rd,mz)>0.&&moon>.5?1.-smoothstep(1.-22./uRes.x,1.+16./uRes.x,ml):0.;
-    if(ml<1.1&&disc>0.) { col=mix(col,col*.92+moonFace(mu)*(MARKET?vec3(.98,.80,.60):CANYON?vec3(.80,.76,.62):vec3(.92)),disc); veil=disc; }
+    if(ml<1.1&&disc>0.) { col=mix(col,col*.92+moonFace(mu)*(MARKET?vec3(.98,.80,.60):CANYON?vec3(.80,.76,.62):HAUNT?vec3(.62,.17,.10):vec3(.92)),disc); veil=disc; }
     col+=vec3(.85,.9,1.)*stars(rd)*(1.-disc);
     float cl=fbm(rd.xy/rd.z*(CANYON?vec2(1.6,17.):vec2(3.,8.))+vec2(uTime*(CANYON?.10:STORM?.04:.012),0.)+fbm(rd.xy*6.)*.8);
     if(NIGHT){ float mw=dot(rd.xy/rd.z-vec2(.12,.20),vec2(.50,.866)); col+=vec3(.20,.24,.36)*exp(-mw*mw*70.)*smoothstep(.28,.80,fbm(rd.xy/rd.z*9.+3.))*.75; } // 은하수
-    if(t>1999.) col=mix(col,MARKET?vec3(.30,.185,.17):NIGHT?vec3(.045,.060,.090):CANYON?vec3(.32,.27,.19):STORM?vec3(.040,.048,.058)+vec3(.55,.62,.80)*uFlash*exp(-abs(rd.x/rd.z-uBolt.x)*2.4):AURORA?vec3(.03,.05,.07):vec3(.13,.155,.20),smoothstep(MARKET?.34:STORM?.22:.45,STORM?.62:.85,cl)*(NIGHT?.45:AURORA?.3:STORM?.9:.65));
+    if(t>1999.) col=mix(col,MARKET?vec3(.30,.185,.17):NIGHT?vec3(.045,.060,.090):CANYON?vec3(.32,.27,.19):STORM?vec3(.040,.048,.058)+vec3(.55,.62,.80)*uFlash*exp(-abs(rd.x/rd.z-uBolt.x)*2.4):AURORA?vec3(.03,.05,.07):HAUNT?vec3(.050,.056,.052):vec3(.13,.155,.20),smoothstep(MARKET?.34:STORM?.22:.45,STORM?.62:.85,cl)*(NIGHT?.45:AURORA?.3:STORM?.9:.65));
     if(uFlash>.01){ // 번개 줄기: 아래로 갈수록 가늘게 꺾인다
       vec2 e=rd.xy/rd.z; float y=e.y*22.,j=(noise(vec2(y,uBolt.y))-.5)*.10+(noise(vec2(y*3.7,uBolt.y+5.))-.5)*.035,k=abs(e.x-uBolt.x-j),br=abs(e.x-uBolt.x-j-(.26-e.y)*.42*step(e.y,.26)-(noise(vec2(y*2.9,uBolt.y+9.))-.5)*.05);
       col+=vec3(.78,.86,1.)*uFlash*(.0011/(k+.0006)*1.1+.0004/(br+.0006)*step(.10,e.y)*.8); }
@@ -232,8 +238,11 @@ void main(){
     if(zz<t+(j==0?uI[0].z:7.)&&any>0.){
       float sh=clamp(.35+.75*(e.x/wd*.5+.5),0.,1.1); vec3 pc=mix(vec3(.62,.63,.62),vec3(.42,.07,.05),step(.5,fract(e.y*.4+.1)))*sh*(NIGHT?.42:.62);
       if(j==1) pc+=lamp*.9*step(abs(e.x),.09)*step(.80,fract(e.y*.8))*step(e.y,4.6); // 창문
-      pc=mix(pc,vec3(.05),max(deck,cap)); pc=mix(pc,lamp*1.6,room*(1.-cap)); col=mix(col,pc,al*any); t=zz; veil=0.; }
+      pc=mix(pc,vec3(.05),max(deck,cap)); pc=mix(pc,HAUNT?vec3(.02):lamp*1.6,room*(1.-cap)); col=mix(col,pc,al*any); t=zz; veil=0.; }
   }
+  if(HAUNT){ // 버려진 관제탑. 창 하나만 붉다
+    float zz=D+len*.40; vec2 e=rd.xy/rd.z*zz-vec2(-17.,-alt); e.x+=e.y*.045; float w=e.y<11.?.95:e.y<11.8?2.3:e.y<14.4?1.75+(e.y-11.8)*.22:2.5; float aa=zz*.003,m=smoothstep(w+aa,w-aa,abs(e.x))*step(0.,e.y)*step(e.y,14.9)+smoothstep(.06+aa,.06,abs(e.x-.7))*step(14.9,e.y)*step(e.y,18.5);
+    if(m>0.&&zz<t+20.){ float pane=step(11.9,e.y)*step(e.y,14.1)*step(.14,fract(e.x*.9)); vec3 c=vec3(.050,.052,.050)*(.7+.6*noise(e*2.3))*(.75+.35*smoothstep(-w,w,e.x)); c=mix(c,vec3(.016,.022,.022),pane); c+=vec3(.75,.10,.04)*pane*step(.55,e.x)*step(e.x,1.7)*(.55+.45*noise(vec2(uTime*1.1,2.))); col=mix(col,c,min(m,1.)); t=min(t,zz); veil=0.; } }
   // 안개
   float low=exp(-max(rd.y,0.)*mix(7.,16.,uProg));
   float f=(1.-exp(-min(t,420.)*dens))*low;
@@ -243,20 +252,29 @@ void main(){
   f+=fogPatch*uFog*mix(.30,.14,uProg);
   f=clamp(f*(.55+.9*mist)+uFog*mix(.62,.10,uProg)*band*smoothstep(.25,.75,mist),0.,.97);
   vec3 fogc=mix(vec3(.20,.235,.29),vec3(.34,.37,.42),mist)+vec3(.12,.13,.15)*moon*pow(max(dot(rd,normalize(MOON)),0.),8.);
+  if(HAUNT) fogc=mix(vec3(dot(fogc,vec3(.34))),fogc,.35)*vec3(.60,.67,.60);
   if(MARKET) fogc*=vec3(1.16,.94,.84); if(NIGHT) fogc*=vec3(.50,.56,.68); if(CANYON) fogc*=vec3(1.18,1.02,.76); if(STORM) fogc=fogc*vec3(.62,.70,.74)+vec3(.20,.23,.30)*uFlash; if(AURORA) fogc=fogc*vec3(.42,.62,.68)+vec3(0.,.035,.022);
   fogc+=lamp*.30*exp(-length((rd.xy/rd.z-vec2(0.,-alt/D))*vec2(1.,1.7))*9.)*mix(.6,.35,uProg);
   col=mix(col,fogc*.72,f*(1.-.55*veil));
+  if(HAUNT&&uShade.w>.004){ // 안개 속 바다에 무언가 서 있다. 서서히 나타났다 서서히 사라진다
+    vec2 e=(rd.xy/rd.z*uShade.y-vec2(uShade.x,-alt))/uShade.z; e.x+=sin(e.y*3.+uTime*.35)*.012; float ax=abs(e.x);
+    float d=length((e-vec2(.012,.90))/vec2(.052,.078))-1.; d*=.055;
+    d=smin(d,max(ax-mix(.075,.125,smoothstep(.0,.74,e.y))*smoothstep(.86,.74,e.y),e.y-.86),.035); // 몸과 어깨
+    d=min(d,max(abs(ax-.150-.02*sin(e.y*5.))-.018,max(e.y-.74,.20-e.y))); // 지나치게 긴 팔
+    float m=smoothstep(.030,-.012,d)*step(0.,e.y)*smoothstep(.0,.22,e.y+.05*mist);
+    col=mix(col,col*.16,m*uShade.w*(.55+.35*mist)); vec2 y=vec2(ax-.020,e.y-.905); col+=vec3(.55,.62,.50)*exp(-dot(y,y)*60000.)*uShade.w*.55; }
   // 활주로 불빛
   vec3 L=vec3(0.); float px=1.6/uRes.x;
   for(int i=0;i<13;i++) for(int k=0;k<2;k++){
     float zz=D+float(i)*len/12.; if(zz<1.5) continue; vec2 g=vec2((k==0?-W:W)/zz,-alt/zz); vec2 e=rd.xy/rd.z-g;
     float r=dot(e,e), size=.0000026+.0009/(zz*zz)*.4+px*px*.25;
     vec3 tint=i==0?vec3(.25,1.,.45):i>10?vec3(1.,.28,.18):lamp;
+    if(HAUNT){ float h1=hash(vec2(float(i),float(k)+.5)); tint*=h1<.34?0.:.35+.65*smoothstep(.25,.6,noise(vec2(uTime*(.8+h1),h1*40.))); } // 몇 개는 꺼졌고 나머지는 꺼져 간다
     L+=tint*(size/(r+size*.35))*exp(-zz*dens*.55)*.55;
   }
   for(int i=1;i<8;i++){ float zz=D-float(i)*mix(6.,1.6,uProg); if(zz<2.) continue; vec2 e=rd.xy/rd.z-vec2(0.,-alt/zz); // 진입등이 활주로 쪽으로 달린다
     float run=.45+1.5*smoothstep(.75,1.,fract(uTime*.9+float(i)*.14)); float size=.0000022+px*px*.25; L+=vec3(.85,.92,1.)*run*(size/(dot(e,e)+size*.35))*exp(-zz*dens*.55)*.4; }
-  for(int j=0;j<2;j++){ // 등대 불빛이 돌며 안개를 훑는다
+  if(!HAUNT) for(int j=0;j<2;j++){ // 등대 불빛이 돌며 안개를 훑는다
     vec4 B=bk[j]; float al=j==0?ba.x:ba.y,zz=B.z; if(al<.02||zz<3.) continue;
     vec2 e=rd.xy/rd.z-vec2(B.x,B.y+5.35*B.w-alt)/zz; float th=uTime*(j==0?.75:.55)+float(j)*2.,face=max(0.,-cos(th)),at=exp(-zz*dens*(j==0?.5:.22))*al;
     float sz=.000010*(j==0?1.:2.2)+px*px*.3; L+=lamp*(.5+2.2*pow(face,24.))*sz/(dot(e,e)+sz*.35)*at;
@@ -266,7 +284,7 @@ void main(){
     float fi=float(i),h1=hash(vec2(fi,3.1)),h2=hash(vec2(fi,7.7)),up=fract(uTime*.012*(.7+.6*h2)+h1); float zz=D+len*(.05+.6*h2); if(zz<3.) continue;
     vec2 e=rd.xy/rd.z-vec2((mod(fi,2.)<.5?-1.:1.)*(9.+27.*hash(vec2(fi,1.9)))+sin(uTime*.2+fi)*1.5,2.+up*44.-alt)/zz; float r=1.05/zz+px*.5,on=smoothstep(0.,.08,up)*smoothstep(1.,.75,up)*exp(-zz*dens*.18);
     e.x*=1.25; vec3 tint=mix(vec3(1.,.42,.16),vec3(1.,.72,.34),h1); L+=tint*on*(smoothstep(r,r*.55,length(e))*.75*(1.-.4*smoothstep(-r,r,e.y))+.16*r*r/(dot(e,e)+r*r*.35)); }
-  for(int i=0;i<5;i++){ float fi=float(i); vec3 w=vec3(-13.5-fi*2.3,1.1+hash(vec2(fi,2.))*.8,D+len*(.10+.055*fi)); if(w.z<2.) continue; vec2 e=rd.xy/rd.z-vec2(w.x,w.y-alt)/w.z; // 활주로 옆 마을 불빛
+  if(!HAUNT) for(int i=0;i<5;i++){ float fi=float(i); vec3 w=vec3(-13.5-fi*2.3,1.1+hash(vec2(fi,2.))*.8,D+len*(.10+.055*fi)); if(w.z<2.) continue; vec2 e=rd.xy/rd.z-vec2(w.x,w.y-alt)/w.z; // 활주로 옆 마을 불빛
     float sz=.0000016+px*px*.16; L+=lamp*.45*sz/(dot(e,e)+sz*.4)*exp(-w.z*dens*.55); }
   // 다른 비행기의 항법등: 왼쪽 빨강, 오른쪽 초록, 흰 섬광
   for(int i=0;i<10;i++){ vec4 a=uT[i]; if(a.w<.01) continue; float fi=float(i);
@@ -321,6 +339,7 @@ let loc, shown = [], prev = 0, scale = 1, slow = 0, queued = false;
 // 전진하는 느낌. 바다와 바위섬은 끝없이 흐르고, 활주로는 지금 칸에 맞는 거리에서 조금만 더 다가온다
 const place = CRUISE.islets.map(([x, z, r, h]) => ({ x, z, r, h, a: 1, wait: 0 }));
 let blowing = false, wind = 0, gusting = 0, strike = 0, bolt = { x: 0, seed: 0, at: -99, next: 3 };
+let shade = { x: 18, z: 70, at: -99, next: 0 };
 let scene = 0, flow = 0, stage = 0, runway = 6, since = 0;
 const distance = () => 330 - 314 * cur.prog ** .75 - cur.land * CRUISE.rollout;
 const length = () => 120 + 30 * cur.prog;
@@ -353,7 +372,7 @@ function setup() {
   gl.linkProgram(pr); gl.useProgram(pr);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.bindAttribLocation(pr, 0, 'a'); gl.vertexAttribPointer(gl.getAttribLocation(pr, 'a'), 2, gl.FLOAT, false, 0, 0);
-  loc = Object.fromEntries(['uRes', 'uTime', 'uRoll', 'uProg', 'uFog', 'uAlarm', 'uSway', 'uFlow', 'uD', 'uLand', 'uI', 'uA', 'uT', 'uPlace', 'uWind', 'uFlash', 'uGust', 'uBolt'].map(n => [n, gl.getUniformLocation(pr, n)]));
+  loc = Object.fromEntries(['uRes', 'uTime', 'uRoll', 'uProg', 'uFog', 'uAlarm', 'uSway', 'uFlow', 'uD', 'uLand', 'uI', 'uA', 'uT', 'uPlace', 'uWind', 'uFlash', 'uGust', 'uBolt', 'uShade'].map(n => [n, gl.getUniformLocation(pr, n)]));
 }
 function draw(ms) {
   queued = false;
@@ -375,9 +394,15 @@ function draw(ms) {
   gl.viewport(0, 0, w, h);
   gl.uniform2f(loc.uRes, w, h); gl.uniform1f(loc.uTime, still ? 12 : ms / 1000 % 3600); gl.uniform1f(loc.uRoll, flight.roll.x); gl.uniform3f(loc.uSway, flight.yaw.x, flight.pitch.x, flight.heave.x); gl.uniform1f(loc.uProg, cur.prog); gl.uniform1f(loc.uFog, cur.fog); gl.uniform1f(loc.uAlarm, cur.alarm);
   gl.uniform1f(loc.uPlace, scene);
+  { // 바다에 선 그림자: 6초에 걸쳐 나타났다 사라지고, 다음에는 다른 곳에 선다
+    const now = ms / 1000;
+    if (scene === 6 && now > shade.next) { const side = Math.random() < .5 ? -1 : 1, z = Math.min(95, Math.max(48, distance() * .55)); shade = { x: side * z * (.16 + Math.random() * .24), z, at: now, next: now + 17 + Math.random() * 14 }; }
+    const age = still ? 3 : now - shade.at, on = age > 0 && age < 7 ? Math.sin(Math.PI * age / 7) ** 2 : 0;
+    gl.uniform4f(loc.uShade, shade.x, shade.z, shade.z * .25, scene === 6 && !cur.land ? on : 0);
+  }
   { // 번개는 5~12초에 한 번만, 한 번 밝아졌다 부드럽게 사라진다. 눈이 부시지 않게 깜빡이지는 않는다
     const now = ms / 1000; gusting += ((blowing ? 1 : 0) - gusting) * k;
-    if (scene >= 4 && !still && now > bolt.next && (scene === 4 || !bolt.next)) bolt = { x: (Math.random() - .5) * .9, seed: Math.random() * 50, at: now, next: now + 5 + Math.random() * 7 };
+    if (scene >= 4 && !still && now > bolt.next && (scene === 4 || (scene === 5 && !bolt.next))) bolt = { x: (Math.random() - .5) * .9, seed: Math.random() * 50, at: now, next: now + 5 + Math.random() * 7 };
     const age = now - bolt.at, flash = still || age < 0 ? 0 : Math.min(1, age / .06) * Math.exp(-age * 2.4);
     gl.uniform1f(loc.uWind, wind); gl.uniform1f(loc.uGust, gusting); gl.uniform1f(loc.uFlash, scene >= 4 && flash > .004 ? flash * .8 : 0); gl.uniform2f(loc.uBolt, bolt.x, bolt.seed);
   } gl.uniform1f(loc.uFlow, flow); gl.uniform1f(loc.uD, distance()); gl.uniform1f(loc.uLand, cur.land);
@@ -396,7 +421,7 @@ if (gl) {
 export function setSky({ pos = 0, tilt = 0, planes = [], fog = 1, alarm = 0, runway: goal = 6, gears = 0, flaps = 0, landed = false, live = false, place: to = 0, wind: blow = 0, strike: hit = 0 }) {
   if (blow) wind = blow; else if (gusting < .05) wind = 0;
   scene = to; blowing = !!blow;
-  if (hit && hit !== strike) bolt.next = 0; // 이번 라운드의 번개가 친다
+  if (hit && hit !== strike) bolt.next = shade.next = 0; // 이번 라운드의 번개가 친다
   strike = hit;
   if (pos !== stage) { const back = pos < stage; stage = pos; since = 0; if (back) { want.prog = pos / goal * CRUISE.final; want.land = 0; reset(); } }
   runway = goal; Object.assign(want, { fog, alarm, land: landed ? 1 : 0 });

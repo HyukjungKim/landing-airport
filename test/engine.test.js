@@ -159,3 +159,21 @@ test('긴 비행: 공항마다 라운드와 거리가 다르다', () => {
   assert.deepEqual([s.rounds, s.runway, s.planes.length], [10, 9, 10]);
   assert.equal(run(at({ rounds: 10, runway: 9, round: 7, pos: 6, planes: Array(10).fill(0) }, [3], [3, 1]), [3, 'engine'], [3, 'engine']).pos, 7);
 });
+
+test('가짜 비행기: 한 사람에게만 정체가 보이고 규칙에는 영향이 없다', () => {
+  const s = at({ event: { ghost: 1, seer: 0, late: false }, planes: [0, 0, 1, 0, 0, 0, 0] }, [6, 1, 2], [6, 1]);
+  assert.deepEqual([view(s, 0).event, view(s, 0).planes[1]], [{ ghost: 1 }, 0]);
+  assert.deepEqual([view(s, 1).event, view(s, 1).planes[1]], [{ ghost: true }, 1]);
+  const flown = run(s, [6, 'engine'], [6, 'engine']);
+  assert.deepEqual([flown.pos, flown.event, flown.result], [2, null, null]);
+  assert.match(flown.last.notes[0], /뚫고/);
+  const called = run(s, [2, 'radio0']);
+  assert.deepEqual([called.event, called.planes[2]], [null, 1]);
+});
+test('굴린 뒤에 나타나는 가짜는 작전 회의 때 자리를 알려 주지 않는다', () => {
+  const s = { ...at({ event: { ghost: 1, seer: 0, late: true } }), phase: 'brief' };
+  for (const seat of [0, 1]) assert.deepEqual([view(s, seat).event, view(s, seat).planes[1]], [{ omen: true }, 0]);
+});
+test('가짜 비행기는 마지막 라운드를 빼고 라운드마다 무전이 닿는 빈자리에 나타난다', () => {
+  for (let i = 0; i < 60; i++) { const s = newGame({ airport: 'shadow' }); assert.equal(s.events.filter(Boolean).length, 6); assert.equal(s.events[6], null); assert.ok(s.event.ghost >= 0 && s.event.ghost < 6 && s.planes[s.event.ghost] < 2); }
+});

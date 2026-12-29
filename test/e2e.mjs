@@ -43,7 +43,7 @@ for (;;) {
     await a.waitForSelector('#sheet:not([hidden])'); await ps[1].waitForSelector('#sheet:not([hidden])');
     if (!seen[s.result.code]) { seen[s.result.code] = s.result.text; await shot(a, `9-${s.result.code}`); }
     assert.equal(s.airport, PORT);
-    if (s.result.win || PORT !== 'cat') break;
+    if (rejoined && (s.result.win || PORT !== 'cat')) break; // 재접속까지 확인했을 때만 끝낸다
     games++; await go(a, 'again');
     for (const p of ps) await until(p, () => window.last.game?.phase === 'brief');
     continue;
@@ -61,8 +61,9 @@ for (;;) {
   await until(p, q => window.last.game.seq >= q, s.seq);
   const v = await last(p);
   assert.equal(v.game.events, undefined, '앞으로 올 날씨가 새어 나왔어요');
+  if (PORT === 'shadow') { const both = await Promise.all(ps.map(last)), e = both.map(m => m.game.event?.ghost); assert.ok(both.every(m => m.game.event?.seer === undefined)); if (e[0] !== undefined && both[0].game.seq === both[1].game.seq) { assert.deepEqual(e.map(x => typeof x).sort(), ['boolean', 'number']); const sum = m => m.game.planes.reduce((x, y) => x + y); assert.equal(Math.abs(sum(both[0]) - sum(both[1])), 1); } }
   assert.deepEqual(v.game.dice[1 - seat].filter(x => x !== null), [], '상대의 눈이 새어 나왔어요');
-  if (games === 1 && s.round === 2 && !rejoined) {
+  if (s.round === 2 && !rejoined) {
     rejoined = true;
     const before = v.game;
     // 1) 새로 고침 2) 저장된 것이 모두 지워진 폰에서 방 번호만으로 이어받기
