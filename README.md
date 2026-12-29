@@ -51,3 +51,7 @@ npm run deploy   # Cloudflare Workers에 배포
 ## 조종석 그림
 
 창틀과 천장 스위치판은 `tools/cabin.frag`를 미리 그려 둔 그림(`public/cabin/`)이다. 모양이나 빛을 고치면 `npm run bake`로 다시 만든다.
+
+## 화면 크기
+
+폰 화면(`style.css`)이 기준이다. 태블릿과 컴퓨터용 배치는 `wide.css`에만 두며 폰에서는 켜지지 않는다. 큰 화면으로 검사하려면 `SCREENS=1280x650,820x1106 npm run e2e`.

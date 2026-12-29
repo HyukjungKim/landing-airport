@@ -1,0 +1,74 @@
+/* 태블릿과 컴퓨터용 배치. 폰 화면(style.css)이 기준이고, 여기서는 자리와 크기만 바꾼다.
+   index.html의 media 조건 때문에 폰에서는 이 파일이 켜지지 않는다. */
+#app { max-width: none; }
+.btn { font-size: 18px; }
+.picker .small, .home p { font-size: 16px; }
+.icon { min-height: 40px; font-size: 15px; padding: 0 16px; }
+.bar { padding-inline: 20px; gap: 16px; } .bar b { font-size: 19px; } .pips { gap: 6px; } .pips i { flex-basis: 24px; height: 7px; }
+.group h3 { font-size: 15px; } .cs h3 { font-size: 16px; } .group h3 i { font-size: 11px; width: 16px; line-height: 15px; }
+.slot { font-size: 18px; } .slot.out { font-size: 16px; } .slot .die { height: min(88%, 58px); } .slot svg:not(.die) { height: min(88%, 42px); }
+.craft b { font-size: 17px; } .lamps i { font-size: 14px; line-height: 22px; }
+.who, .todo { font-size: 16px; } .who .die { width: 24px; height: 24px; } .say, .tip, .coach { font-size: 17px; line-height: 1.45; } .brief h2 { font-size: 22px; } .step { font-size: 15px; } .step button { width: 50px; height: 50px; }
+.hand { gap: 14px; } .hand .d { width: 64px; height: 64px; border-radius: 11px; }
+.news { font-size: 16px; height: 32px; line-height: 26px; }
+/* 덮개는 가운데 창으로 */
+#sheet { align-items: center; } #sheet.clear { align-items: end; background: linear-gradient(transparent 45%, #05080b); } #sheet.clear .card { border-radius: 14px 14px 0 0; border-bottom: 0; padding: 20px 28px; gap: 10px; } /* 착륙한 풍경이 보이게 아래쪽에 */
+.card { max-width: 560px; border: 1px solid #56626e; border-radius: 14px; padding: 28px; gap: 14px; box-shadow: 0 20px 60px #000c; }
+#toast { font-size: 17px; max-width: 560px; }
+@media (hover: hover) {
+  .btn:hover:not(:disabled), .icon:hover, .step button:hover:not(:disabled), .ports button:hover, .slot.can:hover { filter: brightness(1.13); }
+  .hand .d:hover:not(:disabled) { transform: translateY(-3px); }
+}
+
+/* 세로로 든 태블릿: 폰과 같은 순서로 크게 */
+@media not all and (min-width: 900px) and (orientation: landscape) {
+  .home .glass { height: 44dvh; } .home.wait .glass { height: 34dvh; }
+  .home .body { width: 100%; max-width: 720px; margin-inline: auto; padding-top: 28px; gap: 18px; } .home h1 { font-size: 46px; }
+  .game { grid-template-rows: auto minmax(200px, 1fr) auto auto clamp(330px, 40dvh, 540px) auto; }
+  .nav svg { height: clamp(66px, 7.5dvh, 100px); }
+  .deck { padding: 12px max(24px, calc(50% - 440px)); gap: 10px; } .line { gap: 16px; } .slots { gap: 10px; }
+  .line.duo { grid-template-columns: 130px minmax(0, 1fr) 130px; }
+  .tray { padding: 16px max(24px, calc(50% - 440px)) calc(20px + env(safe-area-inset-bottom)); height: calc(272px + env(safe-area-inset-bottom)); gap: 12px; }
+}
+
+/* 가로로 든 태블릿, 랩탑, 데스크탑: 위는 넓은 창, 아래 왼쪽은 계기판, 아래 오른쪽은 항로와 내 주사위 */
+@media (min-width: 900px) and (orientation: landscape) {
+  .home, .home.wait { height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) clamp(400px, 36vw, 580px); }
+  .home .glass, .home.wait .glass { height: 100dvh; min-height: 0; }
+  .home .body { height: 100dvh; overflow-y: auto; padding: clamp(20px, 4dvh, 48px) clamp(24px, 2.4vw, 44px); gap: clamp(12px, 1.9dvh, 20px); border-left: 1px solid #05080a; box-shadow: inset 1px 0 0 #4d5c65; align-content: safe center; }
+  .home h1 { font-size: clamp(36px, 3.2vw, 52px); }
+
+  .game { --side: clamp(370px, 31vw, 560px); --panel: clamp(304px, 41dvh, 460px); min-height: 500px;
+    grid-template: auto minmax(0, 1fr) auto auto minmax(0, var(--rest)) / minmax(0, 1fr) var(--side); --navh: clamp(50px, 7dvh, 84px); --rest: calc(var(--panel) - var(--navh) - 34px); }
+  .bar, .game .glass { grid-column: 1 / -1; } .game .glass { box-shadow: 0 2px 0 #05080a; }
+  .deck { grid-column: 1; grid-row: 3 / 6; } .nav, .news, .tray { grid-column: 2; border-left: 1px solid #05080a; }
+  .nav { grid-row: 3; border-top: 0; } .news { grid-row: 4; } .tray { grid-row: 5; }
+  .nav svg { height: var(--navh); }
+  .lamps { left: 50%; right: auto; width: min(760px, 70%); transform: translateX(-50%); } .lamps:has(:nth-child(5)) { left: 50%; right: auto; width: min(900px, 80%); }
+
+  /* 왼쪽 반은 매번 꼭 놓는 기울기와 엔진, 오른쪽 반은 착륙 준비 */
+  .deck { grid-template: repeat(12, minmax(0, 1fr)) / minmax(0, 1.2fr) minmax(0, 1fr); column-gap: clamp(16px, 2vw, 40px); row-gap: 0; padding: 10px clamp(14px, 2vw, 40px) 14px; }
+  .deck > * { margin-top: 3px; } .deck > :nth-child(1) { grid-area: 1 / 1 / 8 / 2; } .deck > :nth-child(2) { grid-area: 8 / 1 / 13 / 2; }
+  .deck > :nth-child(3) { grid-area: 1 / 2 / 5 / 3; } .deck > :nth-child(4) { grid-area: 5 / 2 / 9 / 3; } .deck > :nth-child(5) { grid-area: 9 / 2 / 13 / 3; padding-top: 18px; }
+  .line { gap: clamp(8px, 1vw, 18px); } .slots { gap: clamp(5px, .6vw, 12px); }
+  .line.duo { grid-template-columns: clamp(60px, 6.4vw, 130px) minmax(0, 1fr) clamp(60px, 6.4vw, 130px); }
+
+  .k-gear, .k-radio { aspect-ratio: 1; align-self: center; max-height: 100%; } /* 길쭉해지지 않고 둥글게 */
+  #engine > svg { inset: 0 3%; width: 94%; }
+
+  .tray { height: auto; min-height: 0; display: flex; flex-direction: column; gap: clamp(6px, 1.1dvh, 14px); padding: 10px 20px 14px; border-top: 0; overflow-y: auto; }
+  .tray > .btn { margin-top: auto; flex: none; } .hand { min-height: 0; } .say { min-height: 0; flex: 1 1 auto; }
+}
+/* 폭이 좁은 가로 화면에서는 엔진 숫자가 작아지지 않게 왼쪽을 넓힌다 */
+@media (min-width: 900px) and (max-width: 1150px) and (orientation: landscape) { .deck { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); } .line.duo { grid-template-columns: 56px minmax(0, 1fr) 56px; } }
+/* 높이가 낮은 랩탑 */
+@media (min-width: 900px) and (orientation: landscape) and (max-height: 760px) {
+  .bar { padding-block: 3px; } .icon { min-height: 34px; } .lamps i { font-size: 13px; line-height: 18px; }
+  .group h3 { font-size: 13px; } .cs h3 { font-size: 14px; } .slot { font-size: 16px; } .craft b { font-size: 15px; }
+  .hand .d { width: 50px; height: 50px; } .step button { width: 44px; height: 44px; } .step { font-size: 13px; }
+  .who { font-size: 14px; min-height: 22px; } .who .die { width: 19px; height: 19px; } .todo { font-size: 14px; }
+  .say, .tip, .coach { font-size: 14.5px; line-height: 1.35; } .coach { min-height: 0; padding: 5px 11px; } .brief { gap: 2px; } .brief h2 { font-size: 18px; }
+  .tray { gap: 5px; padding: 7px 16px 9px; } .tray .btn { min-height: 42px; padding-block: 3px; font-size: 16px; } .news { font-size: 14px; height: 27px; line-height: 21px; }
+  .home .body { align-content: start; } .home .btn, .enter input { min-height: 46px; }
+}
+@media (min-width: 900px) and (max-width: 1150px) and (orientation: landscape) { .group h3 { font-size: 12px; } .group h3 button { gap: 2px; } .group h3 i { font-size: 10px; width: 13px; line-height: 12px; } .line.gearbox { grid-template-columns: 3.3fr 1.25fr 2.1fr; } }

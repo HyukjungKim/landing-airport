@@ -426,7 +426,7 @@ function draw(ms) {
   if (still) settle(flight); else stepFlight(flight, dt);
   onSway(flight.roll.x / FLIGHT.tilt); // 자세계도 창밖과 함께 움직인다
   if (!loc) return;
-  const r = canvas.getBoundingClientRect(), q = Math.min(devicePixelRatio || 1, 2, Math.sqrt(320000 / (r.width * r.height || 1))) * scale, w = Math.max(2, Math.round(r.width * q)), h = Math.max(2, Math.round(r.height * q));
+  const r = canvas.getBoundingClientRect(), q = Math.min(devicePixelRatio || 1, 2, Math.sqrt((r.width > 480 ? 900000 : 320000) / (r.width * r.height || 1))) * scale, w = Math.max(2, Math.round(r.width * q)), h = Math.max(2, Math.round(r.height * q));
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   gl.viewport(0, 0, w, h);
   gl.uniform2f(loc.uRes, w, h); gl.uniform1f(loc.uTime, still ? 12 : ms / 1000 % 3600); gl.uniform1f(loc.uRoll, flight.roll.x); gl.uniform3f(loc.uSway, flight.yaw.x, flight.pitch.x, flight.heave.x); gl.uniform1f(loc.uProg, cur.prog); gl.uniform1f(loc.uFog, cur.fog); gl.uniform1f(loc.uAlarm, cur.alarm);

@@ -10,7 +10,7 @@ mkdirSync(SHOTS, { recursive: true });
 const browser = await chromium.launch(), errors = [];
 const shot = (p, n) => p.screenshot({ path: `${SHOTS}${NAME}${n}.png` });
 async function phone(w = 390, h = 664) {
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true, reducedMotion: 'reduce', ignoreHTTPSErrors: true });
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: w < 700, reducedMotion: 'reduce', ignoreHTTPSErrors: true });
   // 서버가 이 창에 보낸 것만 엿본다
   await ctx.addInitScript(() => { const W = window.WebSocket; window.WebSocket = class extends W { constructor(...a) { super(...a); (window.socks ??= []).push(this); this.addEventListener('message', e => { if (e.data[0] === '{') { const m = JSON.parse(e.data); if (m.type === 'state') window.last = m; } }); } }; });
   const p = await ctx.newPage(); p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
@@ -20,8 +20,9 @@ const last = p => p.evaluate(() => window.last);
 const until = (p, f, a) => p.waitForFunction(f, a, { timeout: 15000 });
 const go = (p, k) => p.click(`[data-do="${k}"]`);
 
-const a = await phone(), b = await phone(360, 640);
-const PORT = process.env.AIRPORT || 'cat', NAME = PORT === 'cat' ? '' : PORT + '-'; // 다른 공항은 결말까지 한 판만
+const SCREENS = (process.env.SCREENS || '390x664,360x640').split(',').map(x => x.split('x').map(Number)); // 큰 화면: SCREENS=1280x650,820x1106
+const a = await phone(...SCREENS[0]), b = await phone(...SCREENS[1]);
+const PORT = process.env.AIRPORT || 'cat', NAME = (process.env.SCREENS ? SCREENS[0][0] + '-' : '') + (PORT === 'cat' ? '' : PORT + '-'); // 다른 공항은 결말까지 한 판만
 await a.goto(URL_); await a.waitForTimeout(600); await shot(a, '1-home');
 await go(a, 'create'); await a.waitForSelector('.code');
 const code = await a.textContent('.code');

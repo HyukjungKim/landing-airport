@@ -70,8 +70,9 @@ void main(){
   T=uH*(uHome>.5?.60:.84); B=-uH*(uHome>.5?.80:.62);
   float yA=T+.075,yB=uH*.60; ceilO=vec3(.18,yA,.985); ceilV=normalize(vec3(0.,yB-yA,-.40)); ceilN=normalize(vec3(0.,-.40,-(yB-yA)));
   zone=uHome>.5&&s.y>T-.13?1.:s.y<B+.24?2.:0.;
+  float hit=uRes.x>2000.?.25/uRes.x:.0004; // 크게 구울수록 더 바짝 다가가야 물결무늬가 생기지 않는다
   float t=.50,near=1.,tn=t,mt=0.;
-  if(zone>.5||panes(s*.96)>-.05||panes(s*1.03)>-.05) for(int i=0;i<320;i++){ vec2 h=map(rd*t); if(h.x<near){ near=h.x; tn=t; mt=h.y; } if(h.x<.0004) break; t+=h.x*.5; if(t*rd.z>1.12) break; }
+  if(zone>.5||panes(s*.96)>-.05||panes(s*1.03)>-.05) for(int i=0;i<320;i++){ vec2 h=map(rd*t); if(h.x<near){ near=h.x; tn=t; mt=h.y; } if(h.x<hit) break; t+=h.x*.5; if(t*rd.z>1.12) break; }
   float px=1.3/uRes.x,cov=1.-smoothstep(px*.4,px*1.6,near);
   float pn; vec3 col=vec3(0.);
   if(cov>0.){

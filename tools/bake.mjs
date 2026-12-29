@@ -1,16 +1,16 @@
 // 조종석 내부를 미리 그려 public/cabin/ 에 담는다(baked lighting). 폰은 그림만 띄우므로 가볍다.
-// 쓰는 법: npm run bake  (빠른 미리보기: npm run bake -- 390 0,6)
+// 쓰는 법: npm run bake  (빠른 미리보기: npm run bake -- 390 0,6). 네 번째 값으로 이름이 그 글자로 시작하는 것만 굽는다
 import { createRequire } from 'node:module';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { SHAPES } from '../public/cabin.js';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const [width = 900, places = '0,1,2,3,4,5,6', out = new URL('../public/cabin/', import.meta.url).pathname] = process.argv.slice(2);
+const [width = 900, places = '0,1,2,3,4,5,6', out = new URL('../public/cabin/', import.meta.url).pathname, only = ''] = process.argv.slice(2);
 // 공항마다 창으로 들어오는 빛의 색
 const LIGHT = [[.52, .63, .82], [.95, .56, .42], [.30, .40, .66], [.95, .78, .50], [.44, .52, .58], [.26, .74, .60], [.58, .34, .27]];
 const frag = readFileSync(new URL('./cabin.frag', import.meta.url), 'utf8');
 
 // 하늘빛에 대해 색이 선형이라, 하늘빛이 없을 때와 1일 때 두 번만 그려서 공항별 색을 섞는다
-async function render({ frag, W, ratio, home, lights }) {
+async function render({ frag, wide, W, ratio, home, lights }) {
   const H = Math.round(W * ratio), SS = 2, w = W * SS, h = H * SS, TILE = 60;
   const c = document.createElement('canvas'); c.width = w; c.height = TILE; const gl = c.getContext('webgl', { antialias: false });
   const pr = gl.createProgram(), add = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); gl.attachShader(pr, x); };
@@ -34,17 +34,17 @@ async function render({ frag, W, ratio, home, lights }) {
     const im = pen.createImageData(W, H), d = im.data, [p0, p1] = passes;
     for (let i = 0; i < d.length; i += 4) {
       const a = p0[i + 3]; if (a < .004) continue;
-      const x = (i / 4 % W) / W * 2 - 1, y = (Math.floor(i / 4 / W) / H * 2 - 1) * ratio, dim = 1 - .16 * (x * x + y * y), grain = (Math.random() - .5) * 3;
+      const x = (i / 4 % W) / W * 2 - 1, y = (Math.floor(i / 4 / W) / H * 2 - 1) * ratio, dim = 1 - .16 * (x * x + y * y), grain = (Math.random() - .5) * (wide ? 1 : 3);
       for (let k = 0; k < 3; k++) { const v = (p0[i + k] + (p1[i + k] - p0[i + k]) * l[k]) / a; d[i + k] = (1 - Math.exp(-v * 2.3)) ** .86 * dim * 255 + grain; }
       d[i + 3] = a * 255;
     }
-    pen.putImageData(im, 0, 0); return pic.toDataURL('image/webp', .86).split(',')[1];
+    pen.putImageData(im, 0, 0); return pic.toDataURL('image/webp', wide ? .74 : .86).split(',')[1];
   });
 }
 const b = await chromium.launch(), list = places.split(',').map(Number);
-await Promise.all(Object.entries(SHAPES).map(async ([name, ratio]) => {
+await Promise.all(Object.entries(SHAPES).filter(([n]) => n.startsWith(only)).map(async ([name, ratio]) => {
   const page = await b.newPage(); page.setDefaultTimeout(0);
-  const pics = await page.evaluate(render, { frag, W: +width, ratio, home: name.startsWith('home') ? 1 : 0, lights: list.map(i => LIGHT[i]) });
+  const pics = await page.evaluate(render, { frag, W: Math.round(width * (!name.startsWith('wide') ? 1 : name.includes('home') ? 1.4 : 2)), wide: name.startsWith('wide'), ratio, home: name.includes('home') ? 1 : 0, lights: list.map(i => LIGHT[i]) });
   pics.forEach((p, i) => { const buf = Buffer.from(p, 'base64'); writeFileSync(`${out}/${name}-${list[i]}.webp`, buf); console.log(name, list[i], Math.round(buf.length / 1024) + 'KB'); });
 }));
 await b.close();
