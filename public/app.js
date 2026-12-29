@@ -1,6 +1,7 @@
 import { AIRPORTS, CONFIG as C, PEOPLE } from './config.js';
 import { act, brakePower, canDrop, checklist, limits, newGame, preview, radioCell, ready, slotsFor } from './engine.js';
-import { cup, die, face, paintRoute, rear, route, scene } from './art.js';
+import { attitude, badge, cup, die, frameArt, navArt, synoptic } from './art.js';
+import { mountSky, setSky } from './sky.js';
 
 const $ = (q, el = document) => el.querySelector(q), app = $('#app'), sheet = $('#sheet');
 const store = (box, k, v) => { try { if (v === undefined) return JSON.parse(box.getItem('fog.' + k)); v === null ? box.removeItem('fog.' + k) : box.setItem('fog.' + k, JSON.stringify(v)); } catch { return null; } };
@@ -12,6 +13,7 @@ let net = null; // { code, token, ws, msg, up }
 let lesson = null; // 연습 라운드
 let sel = null; // { die, delta, slot }
 let overSeen = false;
+const WINDOW = `<div class="glass">${frameArt}</div>`;
 const now = () => lesson ? { game: lesson.game, seat: 0, here: [true, true] } : net?.msg;
 
 /* ---------- 연결 ---------- */
@@ -76,7 +78,7 @@ async function awake() { try { if (!lock || lock.released) lock = await navigato
 /* ---------- 첫 화면과 대기실 ---------- */
 function home() {
   const last = store(localStorage, 'seat');
-  app.innerHTML = `<main class="home">${scene('home')}<div class="body">
+  app.innerHTML = `<main class="home">${WINDOW}<div class="body">
     <div><h1>안개 속 활주로</h1><p>둘이서 주사위를 나눠 놓아 비행기를 내리는 협동 게임이에요.</p></div>
     ${last ? `<button class="btn" data-do="resume">${last.code}번 방 이어서 하기</button>` : ''}
     <button class="btn ${last ? 'quiet' : ''}" data-do="create">방 만들기</button>
@@ -87,10 +89,10 @@ function home() {
 }
 function lobby({ seat, here, joined, code, airport }) {
   const full = here[0] && here[1];
-  app.innerHTML = `<main class="home wait">${scene('home')}<div class="body">
+  app.innerHTML = `<main class="home wait">${WINDOW}<div class="body">
     <div><p>${airportName(airport)}</p><div class="code">${code}</div><p class="small">짝에게 이 번호나 초대 링크를 보내 주세요.</p></div>
     <button class="btn ${full ? 'quiet' : ''}" data-do="share">초대 링크 보내기</button>
-    <div class="seats">${PEOPLE.map((p, i) => `<div class="seat ${i === seat ? 'me' : ''} ${here[i] ? '' : 'away'}">${face(i)}<b>${p.name}</b><span class="small">${p.role}, ${i === seat ? '나' : here[i] ? '짝' : joined[i] ? '연결 끊김' : '기다리는 중'}</span></div>`).join('')}</div>
+    <div class="seats">${PEOPLE.map((p, i) => `<div class="seat ${i === seat ? 'me' : ''} ${here[i] ? '' : 'away'}">${badge(i)}<b>${p.name}</b><span class="small">${p.role}, ${i === seat ? '나' : here[i] ? '짝' : joined[i] ? '연결 끊김' : '기다리는 중'}</span></div>`).join('')}</div>
     <button class="btn quiet" data-do="swap">${PEOPLE[1 - seat].role}으로 역할 바꾸기</button>
     <button class="btn" data-do="start" ${full ? '' : 'disabled'}>${full ? '출발하기' : '짝을 기다리고 있어요'}</button>
     <div class="row"><button class="link" data-do="help">규칙 보기</button><button class="link" data-do="leave">나가기</button></div>
@@ -101,15 +103,15 @@ function lobby({ seat, here, joined, code, airport }) {
 const lessonStep = () => lesson && lesson.steps[lesson.n];
 function frame() {
   if ($('.game')) return;
-  app.innerHTML = `<main class="game"><header class="bar"></header><div class="sky">${route}</div><div class="news" aria-live="polite"></div>
+  app.innerHTML = `<main class="game"><header class="bar"></header><div class="glass">${frameArt}<div class="lamps"></div></div><div class="nav"></div><div class="news" aria-live="polite"></div>
     <section class="deck" aria-label="조종석 계기판">
       <div class="line duo"><div class="group c0" data-g="axis0"></div><div class="dial" id="tilt"></div><div class="group c1" data-g="axis1"></div></div>
       <div class="line duo"><div class="group c0" data-g="engine0"></div><div class="dial" id="engine"></div><div class="group c1" data-g="engine1"></div></div>
       <div class="line parts"><div class="group c0" data-g="gears"></div><div class="group c1" data-g="flaps"></div></div>
-      <div class="line gearbox"><div class="group c0" data-g="brakes"></div><div class="group c1" data-g="radio1"></div></div>
+      <div class="line gearbox"><div class="group c0" data-g="brakes"></div><div class="group c0" data-g="radio0"></div><div class="group c1" data-g="radio1"></div></div>
       <div class="group cs" data-g="coffee"></div>
     </section><section class="tray"></section></main>`;
-  $('#tilt').innerHTML = `<svg viewBox="-100 -44 200 82" role="img"><path d="M-78 10A80 80 0 0 1 78 10" fill="none" stroke="#4a6f69" stroke-width="2"/>${[-3, -2, -1, 0, 1, 2, 3].map(t => { const a = t * .42, x = Math.sin(a) * 80, y = 28 - Math.cos(a) * 64; return `<circle cx="${x}" cy="${y}" r="${Math.abs(t) === 3 ? 6 : 4}" fill="${Math.abs(t) === 3 ? '#e0605a' : t ? '#7d9a94' : '#86cfc6'}" data-t="${t}"/>`; }).join('')}<g id="lean">${rear}</g><text id="tiltword" y="34" text-anchor="middle"></text></svg>`;
+  $('#tilt').innerHTML = `${attitude}<div class="craft"></div>`;
 }
 function slot(id, { v, who, label, mine, legal, extra = '' }) {
   const can = mine && legal.includes(id), pick = can && sel?.slot === id;
@@ -122,24 +124,26 @@ function cockpit({ game: s, seat }, legal) {
   const me = i => seat === i, { low, high } = limits(s);
   $('.deck').classList.toggle('dim', !!sel);
   for (const i of [0, 1]) for (const [k, n] of [['axis', '기울기'], ['engine', '엔진']])
-    group(k + i, n, slot(k, { v: s.slots[k][i], who: i, label: '필수', mine: me(i), legal, extra: `${PEOPLE[i].role} ${n}` }));
-  group('gears', '바퀴', C.gears.map((g, i) => slot('gear' + i, { v: s.gears[i], who: 0, label: g.join('·'), mine: me(0), legal, extra: `바퀴 ${g.join(', ')}` })).join(''));
-  group('flaps', '날개 (왼쪽부터)', C.flaps.map((g, i) => slot('flap' + i, { v: s.flaps[i], who: 1, label: g.join('·'), mine: me(1), legal, extra: `날개 ${g.join(', ')}` })).join(''));
+    group(k + i, n + (k === 'axis' ? ' ROLL' : ' THR'), slot(k, { v: s.slots[k][i], who: i, label: '필수', mine: me(i), legal, extra: `${PEOPLE[i].role} ${n}` }));
+  group('gears', '바퀴 GEAR', C.gears.map((g, i) => slot('gear' + i, { v: s.gears[i], who: 0, label: g.join('·'), mine: me(0), legal, extra: `바퀴 ${g.join(', ')}` })).join(''));
+  group('flaps', '날개 FLAPS (왼쪽부터)', C.flaps.map((g, i) => slot('flap' + i, { v: s.flaps[i], who: 1, label: g.join('·'), mine: me(1), legal, extra: `날개 ${g.join(', ')}` })).join(''));
   const radio = (i, j) => slot('radio' + j, { v: s.slots.radio[i][j], who: i, label: '무전', mine: me(i), legal, extra: `${PEOPLE[i].role} 무전` });
-  group('brakes', `브레이크 (제동력 ${brakePower(s)}) · 무전`, C.brakes.map((b, i) => slot('brake' + i, { v: s.brakes[i], who: 0, label: b, mine: me(0), legal, extra: `브레이크 ${b}` })).join('') + radio(0, 0));
-  group('radio1', '무전', radio(1, 0) + radio(1, 1));
+  group('brakes', `브레이크 (제동력 ${brakePower(s)})`, C.brakes.map((b, i) => slot('brake' + i, { v: s.brakes[i], who: 0, label: b, mine: me(0), legal, extra: `브레이크 ${b}` })).join(''));
+  group('radio0', '무전 COMM', radio(0, 0));
+  group('radio1', '무전 COMM', radio(1, 0) + radio(1, 1));
   group('coffee', `커피 ${s.coffee}잔, 눈 ±1`, Array.from({ length: C.coffeeMax }, (_, i) => {
     const next = i === s.coffee, can = next && legal.includes('coffee'), pick = can && sel?.slot === 'coffee';
     return `<button class="slot ${i < s.coffee ? 'full' : ''} ${pick ? 'pick' : can ? 'can' : ''}" ${can ? 'data-slot="coffee"' : 'disabled'} aria-label="커피 ${i + 1}번 자리">${pick ? die(sel.v, 't' + seat) : i < s.coffee ? cup : '빈 잔'}</button>`;
   }).join(''));
 
-  $('#lean').style.transform = `translateY(6px) rotate(${s.tilt * 13}deg)`;
-  $('#tiltword').textContent = s.tilt ? `${s.tilt < 0 ? '왼쪽' : '오른쪽'} ${Math.abs(s.tilt)}칸` : '수평';
-  document.querySelectorAll('#tilt [data-t]').forEach(c => { c.setAttribute('stroke', +c.dataset.t === s.tilt ? '#ffd98a' : 'none'); c.setAttribute('stroke-width', 3); });
+  const lean = s.tilt ? `${s.tilt < 0 ? '왼쪽' : '오른쪽'} ${Math.abs(s.tilt)}칸` : '수평';
+  $('#horizon').style.transform = `rotate(${-s.tilt * 20}deg)`; $('#bug').style.transform = `rotate(${s.tilt * 20}deg)`;
+  $('#adi').setAttribute('aria-label', `자세계. ${lean}`);
+  $('.craft').innerHTML = `${synoptic(s)}<b class="${Math.abs(s.tilt) === 2 ? 'warn' : s.tilt ? '' : 'good'}">${lean}</b>`;
   const X = v => (v - 1.500) * 18, last = s.round === C.rounds, brake = brakePower(s), [a, b] = s.slots.engine, total = a !== null && b !== null ? a + b : null;
-  const zones = last ? [[2, brake, '멈춤', '#4c8580'], [Math.max(2, brake + 1), 12, '못 멈춤', '#a94f4b']] : [[2, low, '0칸', '#4c6a8a'], [low + 1, high, '1칸', '#4c8580'], [high + 1, 12, '2칸', '#b7703f']];
-  $('#engine').innerHTML = `<svg viewBox="0 0 202 62" role="img" aria-label="엔진 합 ${zones.map(z => `${z[0]}~${z[1]}은 ${z[2]}`).join(', ')}">${zones.filter(z => z[1] >= z[0]).map(([p, q, t, c]) => `<rect x="${X(p) - 8}" y="22" width="${(q - p + 1) * 18 - 2}" height="18" rx="6" fill="${c}"/><text x="${(X(p) + X(q)) / 2 + 1}" y="16" text-anchor="middle">${t}</text>`).join('')}
-    ${Array.from({ length: 11 }, (_, i) => `<text x="${X(i + 2) + 1}" y="35.500" text-anchor="middle" style="font-size:11px;fill:#fff">${i + 2}</text>`).join('')}${total ? `<circle cx="${X(total) + 1}" cy="31" r="11" fill="none" stroke="#ffd98a" stroke-width="3"/>` : ''}<text x="101" y="56" text-anchor="middle">${total ? `두 엔진의 합 ${total}` : last ? '마지막 라운드, 제동력 이하로' : '두 엔진의 합'}</text></svg>`;
+  const zones = last ? [[2, brake, '멈춤', '#1f7a45'], [Math.max(2, brake + 1), 12, '못 멈춤', '#a3302a']] : [[2, low, '0칸', '#2c5f8a'], [low + 1, high, '1칸', '#4c8580'], [high + 1, 12, '2칸', '#a8651a']];
+  $('#engine').innerHTML = `<svg viewBox="0 0 202 42" role="img" aria-label="엔진 합 ${zones.filter(z => z[1] >= z[0]).map(z => `${z[0]}~${z[1]}은 ${z[2]}`).join(', ')}${total ? `. 지금 합 ${total}` : ''}">${zones.filter(z => z[1] >= z[0]).map(([p, q, t, c]) => `<rect x="${X(p) - 8}" y="17" width="${(q - p + 1) * 18 - 2}" height="19" rx="2" fill="${c}"/><text x="${(X(p) + X(q)) / 2 + 1}" y="12.500" text-anchor="middle">${t}</text>`).join('')}
+    ${Array.from({ length: 11 }, (_, i) => `<text x="${X(i + 2) + 1}" y="30.500" text-anchor="middle" style="fill:#fff">${i + 2}</text>`).join('')}${total ? `<circle cx="${X(total) + 1}" cy="26.500" r="11" fill="none" stroke="#4fd8ff" stroke-width="3"/>` : ''}</svg>`;
 }
 
 const PLACE = { axis: '기울기', engine: '엔진', gear: '바퀴', flap: '날개', brake: '브레이크', radio: '무전', coffee: '커피', drop: '바닥' };
@@ -158,7 +162,7 @@ function tray({ game: s, seat, here }, look) {
   }
   const turn = s.phase === 'place' && s.turn === seat, d = sel && s.dice[seat].find(x => x.id === sel.die);
   const say = step ? '' : !turn ? `${PEOPLE[mate].sub} 놓을 차례예요.` : !sel ? '내 차례예요. 주사위를 하나 고르세요.' : look ? look.text : canDrop(s, seat) ? '놓을 수 있는 칸이 없어요. 하나를 내려놓아 주세요.' : slotsFor(s, seat, sel.v).length ? '밝은 칸 가운데 하나를 고르세요.' : '이 눈으로 놓을 칸이 없어요.';
-  el.innerHTML = `<div class="who"><span class="theirs">${face(mate)}${PEOPLE[mate].name} ${s.dice[mate].map(() => die(0)).join('') || '다 놓음'}</span><span class="hush">${step ? '연습 라운드' : '쉿, 대화 금지'}</span></div>
+  el.innerHTML = `<div class="who"><span class="theirs">${badge(mate)}${PEOPLE[mate].name} ${s.dice[mate].map(() => die(0)).join('') || '다 놓음'}</span><span class="hush">${step ? '연습 라운드' : '쉿, 대화 금지'}</span></div>
     <div class="hand">${s.dice[seat].map(x => `<button class="d ${sel?.die === x.id ? 'on' : ''}" data-die="${x.id}" ${turn ? '' : 'disabled'} aria-label="주사위 ${x.v}" aria-pressed="${sel?.die === x.id}">${die(x.id === sel?.die ? sel.v : x.v, 't' + seat)}</button>`).join('') || '<span class="small">내 주사위를 모두 놓았어요.</span>'}
       ${d && s.coffee ? `<div class="step"><button data-step="-1" aria-label="커피로 눈 1 줄이기" ${ok(s, d, sel.delta - 1) ? '' : 'disabled'}>−</button><span>커피<br>${Math.abs(sel.delta)}/${s.coffee}</span><button data-step="1" aria-label="커피로 눈 1 늘리기" ${ok(s, d, sel.delta + 1) ? '' : 'disabled'}>+</button></div>` : ''}</div>
     ${step ? `<div class="coach">${look ? `${look.text} 확정을 눌러요.` : step.say}</div>` : `<div class="say ${look?.bad ? 'bad' : ''}" aria-live="polite">${say}</div>`}
@@ -170,7 +174,7 @@ function render() {
   const m = now(), key = document.activeElement?.dataset;
   const focus = key && (key.do ? `[data-do="${key.do}"]` : key.die ? `[data-die="${key.die}"]` : key.slot ? `[data-slot="${key.slot}"]` : key.step ? `[data-step="${key.step}"]` : null);
   if (!net && !lesson) home();
-  else if (!m) app.innerHTML = `<main class="home">${scene('home')}<div class="body"><h1>${net.code}번 방으로 가는 중</h1><button class="link" data-do="leave">첫 화면으로</button></div></main>`;
+  else if (!m) app.innerHTML = `<main class="home">${WINDOW}<div class="body"><h1>${net.code}번 방으로 가는 중</h1><button class="link" data-do="leave">첫 화면으로</button></div></main>`;
   else if (!m.game) { lobby(m); if (!net.up) toast('다시 연결하는 중이에요'); }
   else {
     frame(); awake();
@@ -182,23 +186,29 @@ function render() {
     if (sel?.slot && !legal.includes(sel.slot)) sel.slot = null;
     const look = sel?.slot ? preview(s, m.seat, { die: sel.die, slot: sel.slot, delta: sel.delta }) : null;
     $('.bar').innerHTML = `<b>${s.round}라운드</b><span class="pips" aria-hidden="true">${Array.from({ length: C.rounds }, (_, i) => `<i class="${i + 1 < s.round ? 'past' : i + 1 === s.round ? 'now' : ''}"></i>`).join('')}</span><button class="icon" data-do="help">규칙</button><button class="icon" data-do="menu">${lesson ? '나가기' : net.code}</button>`;
-    paintRoute(app, s, sel?.slot?.startsWith('radio') ? radioCell(s, sel.v) : null);
+    $('.nav').innerHTML = navArt(s, sel?.slot?.startsWith('radio') ? radioCell(s, sel.v) : null, C.runway);
+    const lost = s.result && !s.result.win, c = checklist(s), lamp = (on, k, t) => `<i class="${on ? k : ''}">${t}</i>`;
+    $('.lamps').innerHTML = lamp(s.planes[s.pos] > 0, 'red', '앞 비행기') + lamp(Math.abs(s.tilt) >= 2, 'red', '기울기') + lamp(!c.gears, 'green', '바퀴 완료') + lamp(!c.flaps, 'green', '날개 완료');
+    setSky({ pos: s.pos, tilt: s.tilt, planes: s.planes, runway: C.runway, fog: s.result?.win ? .25 : 1, alarm: lost ? 1 : 0 });
     const news = $('.news'), down = net && !net.up, gone = net && !m.here[1 - m.seat];
     news.className = 'news' + (down || gone ? ' alert' : '');
-    const text = down ? '연결이 끊겨 다시 연결하는 중이에요.' : gone ? `${PEOPLE[1 - m.seat].of} 연결이 끊겼어요. 돌아오면 이어서 해요.` : s.last ? said(s.last) : s.phase === 'brief' ? airportName(s.airport) + '로 가는 길' : '주사위를 굴렸어요.';
+    const text = down ? '연결이 끊겨 다시 연결하는 중이에요.' : gone ? `${PEOPLE[1 - m.seat].of} 연결이 끊겼어요. 돌아오면 이어서 해요.` : s.last ? said(s.last) : s.phase === 'brief' ? airportName(s.airport) + '에 접근 중' : '주사위를 굴렸어요.';
     if (news.textContent !== text) news.textContent = text;
     cockpit(m, legal); tray(m, look);
     if (s.phase !== 'over') { if (overSeen) { overSeen = false; sheet.hidden = true; } }
     else if (!overSeen) { overSeen = true; setTimeout(() => now()?.game?.phase === 'over' && ending(now().game), 1100); }
   }
+  if (!m?.game) setSky({ pos: 3.4, planes: [0, 0, 0, 0, 1], fog: .75 });
+  mountSky($('.glass'));
   if (focus && document.activeElement === document.body) $(focus)?.focus({ preventScroll: true });
 }
 
 /* ---------- 덮개 ---------- */
-function open(html, keep) { sheet.innerHTML = `<div class="card" role="dialog" aria-modal="true">${html}</div>`; sheet.hidden = false; sheet.dataset.keep = keep ? '1' : ''; $('button', sheet)?.focus({ preventScroll: true }); }
+function open(html, keep) { sheet.innerHTML = `<div class="card" role="dialog" aria-modal="true">${html}</div>`; sheet.hidden = false; sheet.dataset.keep = keep ? '1' : ''; sheet.className = ''; $('button', sheet)?.focus({ preventScroll: true }); }
 function ending(s) {
-  open(`${scene(s.result.win ? 'win' : 'lose')}<h2>${s.result.win ? '착륙 성공' : '이번 비행은 여기까지'}</h2><p>${s.result.text}</p><p class="small">${s.result.win ? `${airportName(s.airport)}에 불이 켜졌어요.` : `${s.round}라운드, 활주로까지 ${C.runway - s.pos}칸`}</p>
+  open(`<h2 class="${s.result.win ? 'good' : 'warn'}">${s.result.win ? '착륙 성공' : '이번 비행은 여기까지'}</h2><p>${s.result.text}</p><p class="small">${s.result.win ? `${airportName(s.airport)}에 도착했어요.` : `${s.round}라운드, 활주로까지 ${C.runway - s.pos}칸`}</p>
     <button class="btn" data-do="again">${s.result.win ? '한 번 더 날기' : '바로 다시 도전'}</button><button class="btn quiet" data-do="swap">역할 바꾸러 대기실로</button>`, true);
+  sheet.className = 'clear';
 }
 const help = () => open(`<h2>규칙 한눈에 보기</h2>
   <div><h3>라운드 진행</h3><p>${C.rounds}라운드 동안 각자 주사위 ${C.dice}개를 굴려 번갈아 하나씩 놓아요. 굴리기 전에는 마음껏 이야기하고, 굴린 뒤에는 말하지 않아요.</p></div>
@@ -216,7 +226,7 @@ function startLesson() {
     { v: 4, slot: 'axis', say: '4를 고르고 기울기 칸에 놓아요. 두 사람 눈의 차이만큼 큰 쪽으로 기울어요.' },
     { v: 3, slot: 'engine', say: '짝이 3을 놓아 1칸 기울었어요. 이번엔 3을 엔진에 놓아요. 합이 5~8이면 1칸 가요.' },
     { v: 6, slot: 'coffee', say: '합이 7이라 1칸 나아갔어요. 6은 커피 칸에 놓아 커피 한 잔으로 바꿔요.' },
-    { v: 2, slot: 'radio0', say: '비행기가 2번 칸에 있어요. 3을 고르고 − 를 눌러 2로 만든 뒤 무전에 놓아요.' },
+    { v: 2, slot: 'radio0', say: '항로 2번 칸의 노란 마름모가 다른 비행기예요. 3을 고르고 − 를 눌러 2로 만든 뒤 무전에 놓아요.' },
   ] };
   render();
 }
@@ -229,7 +239,7 @@ function lessonMove(action) {
     const [slot, id] = l.mate.shift();
     l.game = act(l.game, 1, { die: id, slot }); render();
     if (l.game.phase === 'brief') setTimeout(() => lesson === l && open(`<h2>연습을 마쳤어요</h2><p>기울기, 엔진, 커피, 무전을 모두 써 봤어요. 짝이 편 날개처럼, 남은 라운드에 이 일들을 마치면 착륙해요.</p>
-      <ul><li>비행기를 모두 비키게 하고 활주로에 도착하기</li><li>바퀴 3개와 날개 4개를 모두 마치기</li><li>브레이크를 채워 마지막 엔진 합을 견디기</li><li>수평으로 내려앉기</li></ul>
+      <ul><li>비행기를 모두 비키게 하고 활주로에 도착하기</li><li>바퀴 3개를 내리고 날개 4개를 펴기</li><li>브레이크를 채워 마지막 엔진 합을 견디기</li><li>수평으로 내려앉기</li></ul>
       <button class="btn" data-do="create">방 만들고 짝 부르기</button><button class="btn quiet" data-do="leave">첫 화면으로</button>`, true), 1200);
   }, 1100);
 }
