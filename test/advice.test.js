@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { advice, WHY } from '../public/advice.js';
+import { advice, alertOf, WHY } from '../public/advice.js';
 import { newGame, preview } from '../public/engine.js';
 const g = o => ({ ...newGame({ layout: [0, 0, 0, 0, 0, 0, 0] }), ...o });
 const first = o => advice(g(o))[0];
@@ -22,4 +22,11 @@ test('미리보기는 커피와 무전의 쓸모를 말한다', () => {
   const s = { ...g({ planes: [0, 1, 0, 0, 0, 0, 0] }), phase: 'place', dice: [[2, 2, 2, 2].map((v, id) => ({ id, v })), [null, null, null, null]] };
   assert.match(preview(s, 0, { die: 0, slot: 'coffee' }).text, /눈을 1/);
   assert.match(preview(s, 0, { die: 0, slot: 'radio0' }).text, /비켜요/);
+});
+test('천재지변: 무엇이 달라지고 어떻게 버티는지 알려 준다', () => {
+  assert.match(alertOf(g({ event: { wind: -2 } })), /왼쪽으로 2칸/);
+  assert.match(first({ event: { wind: -2 } }), /솜사탕이 2 더 큰/);
+  assert.match(first({ tilt: 1, event: { wind: -1 } }), /같으면 수평/);
+  assert.match(alertOf(g({ event: { bolt: 'radio' } })), /무전 칸이 고장/);
+  assert.equal(alertOf(g({})), null);
 });

@@ -50,13 +50,17 @@ for (;;) {
   }
   if (s.phase === 'brief') {
     if (s.round === 1 && games === 1) await shot(a, '3-brief');
+    const news = games === 1 && s.event && !seen.weather && (seen.weather = 1);
+    if (news) await shot(a, 'w1-brief');
     for (const p of ps) await go(p, 'ready');
     for (const p of ps) await until(p, r => window.last.game.round === r && window.last.game.phase !== 'brief', s.round);
+    if (news) await shot(a, 'w2-roll');
     continue;
   }
   const seat = s.turn, p = ps[seat];
   await until(p, q => window.last.game.seq >= q, s.seq);
   const v = await last(p);
+  assert.equal(v.game.events, undefined, '앞으로 올 날씨가 새어 나왔어요');
   assert.deepEqual(v.game.dice[1 - seat].filter(x => x !== null), [], '상대의 눈이 새어 나왔어요');
   if (games === 1 && s.round === 2 && !rejoined) {
     rejoined = true;
@@ -87,8 +91,8 @@ for (;;) {
   for (const q of ps) await until(q, n => window.last.game.seq > n, v.game.seq);
 }
 if (PORT === 'cat') { // 이기면 같은 방에서 바로 다음 공항으로
-  await go(a, 'next'); for (const p of ps) await until(p, () => window.last.airport === 'market' && window.last.game?.phase === 'brief');
-  assert.equal((await last(a)).game.planes.reduce((x, y) => x + y), 8);
+  await go(a, 'next'); for (const p of ps) await until(p, () => window.last.airport === 'canyon' && window.last.game?.phase === 'brief');
+  assert.equal((await last(a)).game.planes.reduce((x, y) => x + y), 7);
 }
 console.log(`${PORT}: ${games}번째 비행에서 끝. 만난 결말:`, Object.entries(seen).filter(x => typeof x[1] === 'string'));
 assert.ok(rejoined); assert.deepEqual(errors, []);

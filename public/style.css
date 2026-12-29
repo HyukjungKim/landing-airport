@@ -36,9 +36,9 @@ h1, h2 { font-weight: 700; line-height: 1.25; text-wrap: balance; letter-spacing
 .enter input { min-width: 0; width: 100%; min-height: 50px; border-radius: 8px; border: 1px solid #56626e; background: var(--hole); padding: 0 16px; font-size: 18px; }
 .enter input::placeholder { color: #97a3af; }
 .enter .btn { width: auto; }
-.ports { list-style: none; padding: 0; display: grid; gap: 6px; }
-.ports button { width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 12px; border-radius: 6px; background: #1a2026; box-shadow: inset 0 0 0 1px var(--edge); font-size: 15px; } .ports button span + span { font-size: 13px; color: var(--soft); } .ports [aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--amber); background: #2a2517; }
-.ports button:disabled { color: #97a3af; }
+.picker { display: grid; gap: 6px; } .ports { list-style: none; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ports button { width: 100%; min-height: 72px; display: grid; justify-items: start; align-content: center; gap: 1px; padding: 6px 10px; border-radius: 6px; background: #1a2026; box-shadow: inset 0 0 0 1px var(--edge); text-align: left; line-height: 1.3; } .ports b { font-size: 15px; } .ports span { font-size: 13px; color: var(--soft); } .ports .tag { color: var(--amber); } .ports [aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--amber); background: #2a2517; }
+.tip.storm { color: var(--amber); font-weight: 700; } .slot.out { background: repeating-linear-gradient(135deg, #3a1613 0 6px, #22100e 6px 12px); border-color: #a3453b; color: #ff9b8f; font-size: 13px; }
 .row { display: flex; gap: 10px; }
 .code { font: 700 42px/1.15 var(--mono); color: var(--amber); }
 .seats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -52,13 +52,13 @@ h1, h2 { font-weight: 700; line-height: 1.25; text-wrap: balance; letter-spacing
 .game { height: 100dvh; min-height: 560px; display: grid; grid-template-rows: auto minmax(90px, 1fr) auto auto clamp(248px, 37dvh, 340px) auto; background: var(--shell); overflow: hidden; }
 .bar { display: flex; align-items: center; gap: 10px; padding: calc(4px + env(safe-area-inset-top)) 12px 4px; background: #0b0e12; }
 .bar b { font-size: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.pips { display: flex; gap: 4px; flex: 1; }
-.pips i { width: 14px; height: 6px; border-radius: 1px; background: #2f3841; }
+.pips { display: flex; gap: 4px; flex: 1; min-width: 0; } .bar button { white-space: nowrap; flex: none; }
+.pips i { flex: 0 1 14px; height: 6px; border-radius: 1px; background: #2f3841; }
 .pips i.past { background: #7b8793; } .pips i.now { background: var(--amber); }
 .icon { min-width: 44px; min-height: 34px; border-radius: 6px; background: #232a31; padding: 0 12px; font-size: 14px; font-variant-numeric: tabular-nums; }
-.lamps { position: absolute; left: 10%; right: 10%; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.lamps { position: absolute; left: 10%; right: 10%; bottom: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; }
 .lamps i { font-style: normal; font-size: 12px; line-height: 19px; text-align: center; border-radius: 3px 3px 0 0; background: #14181d; color: #8793a0; border: 1px solid #333c45; border-bottom: 0; white-space: nowrap; }
-.lamps .red { background: #d13328; color: #fff; font-weight: 700; } .lamps .green { background: #17683a; color: #fff; }
+.lamps .red { background: #d13328; color: #fff; font-weight: 700; } .lamps .green { background: #17683a; color: #fff; } .lamps .amber { background: var(--amber); color: #1a1205; font-weight: 700; } .lamps:has(:nth-child(5)) { left: 3.5%; right: 3.5%; }
 .nav { background: var(--hole); border-block: 1px solid var(--edge); } .nav svg { display: block; width: 100%; height: 50px; }
 .num { font: 700 11.500px var(--mono); fill: var(--ink); }
 .news { background: #0b0e12; color: var(--ink); padding: 3px 12px; font-size: 14px; height: 27px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

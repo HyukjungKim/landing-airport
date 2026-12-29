@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CONFIG as C } from '../public/config.js';
-import { act, actions, canDrop, newGame, preview, ready, slotsFor, view } from '../public/engine.js';
+import { act, actions, brokenOf, canDrop, newGame, preview, ready, slotsFor, view } from '../public/engine.js';
 
 const D = a => a.map((v, id) => ({ id, v }));
 // 놓는 중인 상태를 바로 만든다
@@ -130,4 +130,32 @@ test('무작위로 끝까지 두어도 막히지 않는다', () => {
     }
     assert.ok(s.round <= C.rounds && s.result.text);
   }
+});
+
+test('강풍: 기울기가 정해질 때 바람만큼 더 기운다', () => {
+  const event = { wind: 1 };
+  assert.equal(run(at({ event }, [3], [3, 1]), [3, 'axis'], [3, 'axis']).tilt, 1);
+  assert.equal(run(at({ event }, [4], [3, 1]), [4, 'axis'], [3, 'axis']).tilt, 0);
+  assert.equal(run(at({ event }, [2], [4, 1]), [2, 'axis'], [4, 'axis']).result.code, 'tilt');
+  assert.match(preview(at({ event }, [4, 1]), 0, { die: 0, slot: 'axis' }).text, /3이면 수평/);
+});
+test('번개: 고장 난 장치에는 놓을 수 없고, 장치마다 한 번씩만 고장 난다', () => {
+  for (const [bolt, seat, v] of [['radio', 0, 1], ['coffee', 1, 1], ['gear', 0, 1], ['flap', 1, 1], ['brake', 0, 2]]) {
+    assert.ok(slotsFor(at(), seat, v).some(k => k.startsWith(bolt)));
+    assert.ok(!slotsFor(at({ event: { bolt } }), seat, v).some(k => k.startsWith(bolt)));
+  }
+  for (let i = 0; i < 50; i++) for (const airport of ['thunder', 'aurora']) {
+    const { events } = newGame({ airport }), hit = events.map(e => e?.bolt).filter(Boolean);
+    assert.deepEqual([...hit].sort(), [...C.bolts].sort()); assert.equal(events[0]?.bolt, undefined); assert.equal(events.at(-1)?.bolt, undefined);
+  }
+});
+test('날씨는 이번 라운드 것만 보내고, 라운드가 바뀌면 다음 것이 온다', () => {
+  const s = { ...at({}, [1], [1]), events: [null, { bolt: 'radio' }], slots: slots([1, 1], [1, 1]) };
+  assert.equal(view(s, 0).events, undefined);
+  assert.equal(brokenOf(run(s, [1, 'coffee'], [1, 'coffee'])), 'radio');
+});
+test('긴 비행: 공항마다 라운드와 거리가 다르다', () => {
+  const s = newGame({ airport: 'aurora' });
+  assert.deepEqual([s.rounds, s.runway, s.planes.length], [10, 9, 10]);
+  assert.equal(run(at({ rounds: 10, runway: 9, round: 7, pos: 6, planes: Array(10).fill(0) }, [3], [3, 1]), [3, 'engine'], [3, 'engine']).pos, 7);
 });

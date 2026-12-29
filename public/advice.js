@@ -1,6 +1,6 @@
 // "이걸 왜 하지?"에 짧게 답하는 문구. 규칙 판정은 하지 않는다.
 import { CONFIG as C, PEOPLE } from './config.js';
-import { brakePower, limits } from './engine.js';
+import { brakePower, brokenOf, limits, roundsOf, runwayOf, windOf } from './engine.js';
 
 export const WHY = {
   axis: `수평 맞추기. 두 눈의 차이만큼 큰 쪽으로 기울고, ${C.tiltCrash}칸 기울면 추락해요.`,
@@ -12,10 +12,20 @@ export const WHY = {
   coffee: '필요한 눈이 없을 때 써요. 1잔으로 주사위 눈을 1 올리거나 내려요.',
 };
 
+const side = n => n < 0 ? '왼쪽' : '오른쪽';
+export const DEVICE = { radio: '무전', coffee: '커피', gear: '바퀴', flap: '날개', brake: '브레이크' };
+// 이번 라운드의 천재지변
+export function alertOf(s) {
+  const w = windOf(s), b = brokenOf(s);
+  if (w) return `강풍! 이번 라운드는 ${side(w)}으로 ${Math.abs(w)}칸 밀려요.`;
+  if (b) return `번개! 이번 라운드에는 ${DEVICE[b]} 칸이 고장 났어요.`;
+  return null;
+}
+
 // 지금 가장 급한 일부터 순서대로
 export function advice(s) {
-  const out = [], { low, high } = limits(s), need = C.runway - s.pos, left = C.rounds - s.round, moved = !s.slots.engine.includes(null), ahead = s.planes.slice(s.pos);
-  if (s.round === C.rounds) {
+  const out = [], { low, high } = limits(s), need = runwayOf(s) - s.pos, left = roundsOf(s) - s.round, moved = !s.slots.engine.includes(null), ahead = s.planes.slice(s.pos);
+  if (s.round === roundsOf(s)) {
     const b = brakePower(s);
     if (ahead.some(Boolean)) out.push('비행기가 남았어요. 무전 1로 치워야 착륙해요.');
     if (!moved) out.push(b < 2 ? '멈출 힘이 없어요. 브레이크부터 채워요.' : `마지막! 엔진 합을 ${b} 이하로 맞춰야 멈춰요.`);
@@ -26,9 +36,14 @@ export function advice(s) {
     else if (need === left) out.push(`이번에 1칸 가요. 엔진 합 ${low + 1}~${high}.`);
     else out.push(`여유 있어요. 엔진 합 ${high} 이하면 돼요.`);
   }
-  if (s.tilt && s.slots.axis.includes(null)) out.push(`${s.tilt < 0 ? '왼쪽' : '오른쪽'}으로 기울었어요. 기울기에 ${PEOPLE[s.tilt < 0 ? 1 : 0].sub} 더 큰 눈을 놓아요.`);
-  if (s.round < C.rounds && s.planes[s.pos + 1]) out.push(`${moved ? '앞' : '다음'} 칸에 비행기가 있어요. 무전 2로 미리 치워요.`);
-  if (s.round < C.rounds && moved && s.planes[s.pos]) out.unshift('지금 칸에 비행기가 있어요. 무전 1로 치워 둬요.');
+  const due = s.tilt + windOf(s); // 바람까지 더하면 기울 만큼
+  if (s.slots.axis.includes(null)) {
+    const big = due && `기울기에 ${PEOPLE[due < 0 ? 1 : 0].sub} ${Math.abs(due)} 더 큰 눈을 놓아요.`;
+    if (windOf(s)) out.unshift(due ? `버티려면 ${big}` : '바람 덕분에 두 눈이 같으면 수평이 돼요.');
+    else if (due) out.push(`${side(due)}으로 기울었어요. ${big}`);
+  }
+  if (s.round < roundsOf(s) && s.planes[s.pos + 1]) out.push(`${moved ? '앞' : '다음'} 칸에 비행기가 있어요. 무전 2로 미리 치워요.`);
+  if (s.round < roundsOf(s) && moved && s.planes[s.pos]) out.unshift('지금 칸에 비행기가 있어요. 무전 1로 치워 둬요.');
   if (s.gears.includes(null) || s.flaps.length < C.flaps.length) out.push('남는 주사위로 바퀴와 날개를 준비해요.');
   return out;
 }

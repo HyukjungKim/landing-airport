@@ -11,16 +11,16 @@ export const frameArt = `<svg class="frame" viewBox="0 0 390 180" preserveAspect
   <path d="M34 13Q26 13 23 22L6 158Q5 168 14 168H376Q385 168 384 158L367 22Q364 13 356 13z" fill="none" stroke="#3c454f" stroke-width="2"/><path d="M34 16Q28 16 26 23L9 158Q9 165 15 165H375Q381 165 381 158L364 23Q362 16 356 16z" fill="none" stroke="#000" stroke-opacity=".6" stroke-width="3"/>
   <path d="M60 16L30 165H70L112 16z" fill="#fff" opacity=".025"/><path d="M0 180V171Q195 160 390 171V180z" fill="#0c0f13"/></svg>`;
 
-const X = i => 26 + i * 56;
 // 항법 표시기. 우리 위치, 활주로, 다른 비행기(마름모)를 한 줄로 보여 준다
 export function navArt(s, hit, runway) {
+  const gap = 336 / runway, X = i => 26 + i * gap, w = Math.min(25, gap / 2);
   const label = `항로. 활주로까지 ${runway - s.pos}칸. ` + s.planes.map((n, i) => n && i >= s.pos ? `${i - s.pos + 1}번 칸에 비행기 ${n}대` : '').filter(Boolean).join(', ');
   return `<svg viewBox="0 0 390 52" role="img" aria-label="${label}"><path d="M${X(0)} 32H${X(runway)}" stroke="#c86fd6" stroke-width="2"/><path d="M${X(runway) - 15} 27h30v10h-30z" fill="#20262d" stroke="#e8edf2" stroke-width="1.500"/><path d="M${X(runway) - 10} 32h20" stroke="#e8edf2" stroke-dasharray="4 3"/>
   ${s.planes.map((n, i) => {
     const k = i - s.pos + 1, near = k >= 1 && k <= 6, warn = n && i === s.pos;
-    return `<g transform="translate(${X(i)} 0)">${hit === i ? '<rect x="-25" y="1.500" width="50" height="47" rx="6" fill="#4fd8ff22" stroke="#4fd8ff" stroke-width="2"/>' : ''}
+    return `<g transform="translate(${X(i)} 0)">${hit === i ? `<rect x="${-w}" y="1.500" width="${w * 2}" height="47" rx="6" fill="#4fd8ff22" stroke="#4fd8ff" stroke-width="2"/>` : ''}
       ${i === s.pos || i === runway ? '' : `<circle cy="32" r="3.500" fill="${k < 1 ? '#5b6670' : '#c86fd6'}"/>`}
-      ${Array.from({ length: n }, (_, j) => `<path d="M${(j - (n - 1) / 2) * 17} 4l7 7-7 7-7-7z" fill="${warn ? '#ff5a4d' : '#ffb638'}"/>`).join('')}
+      ${Array.from({ length: n }, (_, j) => `<path d="M${(j - (n - 1) / 2) * Math.min(17, gap * .4)} 4l7 7-7 7-7-7z" fill="${warn ? '#ff5a4d' : '#ffb638'}"/>`).join('')}
       ${i === s.pos ? '<path d="M0 22l3 6 10 6v3l-10-2-1 5 3 3H-5l3-3-1-5-10 2v-3l10-6z" transform="translate(0 6.500) scale(.8) rotate(90 0 32)" fill="#fff"/>' : ''}
       ${near ? `<text x="${i === runway ? 21 : k === 1 ? -15 : 0}" y="${i === runway ? 22 : 49}" text-anchor="middle" class="num">${k}</text>` : ''}</g>`;
   }).join('')}</svg>`;

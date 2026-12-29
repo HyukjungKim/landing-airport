@@ -5,10 +5,30 @@ const sum = a => a.reduce((x, y) => x + y, 0);
 const roll = rng => 1 + Math.floor(rng() * 6);
 const emptySlots = () => ({ axis: [null, null], engine: [null, null], radio: C.radios.map(n => Array(n).fill(null)) });
 
+// 공항마다 비행 길이가 다르다
+export const roundsOf = s => s.rounds ?? C.rounds;
+export const runwayOf = s => s.runway ?? C.runway;
+// 이번 라운드의 천재지변. 작전 회의 때부터 둘 다 안다
+export const windOf = s => s.event?.wind || 0;
+export const brokenOf = s => s.event?.bolt || null;
+
+// 번개는 첫 라운드와 마지막 라운드를 빼고 장치마다 한 번씩, 강풍은 번개가 없는 라운드에 분다
+function forecast(a, rounds, rng) {
+  const out = Array(rounds).fill(null), has = k => a.weather?.includes(k);
+  if (has('bolt')) {
+    const free = Array.from({ length: rounds - 2 }, (_, i) => i + 1);
+    for (const bolt of C.bolts) out[free.splice(Math.floor(rng() * free.length), 1)[0]] = { bolt };
+  }
+  if (has('wind')) for (let i = 0; i < rounds; i++) if (!out[i]) { const w = a.winds ?? C.winds, wind = w[Math.floor(rng() * w.length)]; if (wind) out[i] = { wind }; }
+  return out;
+}
+
 export function newGame({ airport = 'cat', layout, rng = Math.random } = {}) {
   const a = AIRPORTS.find(x => x.id === airport && x.open);
   if (!a) throw new Error('아직 갈 수 없는 공항이에요');
+  const rounds = a.rounds ?? C.rounds, events = forecast(a, rounds, rng);
   return {
+    rounds, runway: a.runway ?? C.runway, events, event: events[0],
     airport, seq: 0, round: 1, phase: 'brief', ready: [false, false], dice: [[], []], turn: 0,
     pos: 0, planes: [...(layout || a.layouts[Math.floor(rng() * a.layouts.length)])], tilt: 0,
     gears: C.gears.map(() => null), flaps: [], brakes: [], coffee: 0, slots: emptySlots(), last: null, result: null,
@@ -37,7 +57,7 @@ export function ready(state, seat, on = true, rng = Math.random) {
 
 // 눈이 v인 주사위를 놓을 수 있는 칸
 export function slotsFor(s, seat, v) {
-  const out = [], fits = ([a, b]) => v === a || v === b;
+  const out = [], broken = brokenOf(s), fits = ([a, b]) => v === a || v === b;
   for (const k of ['axis', 'engine']) if (s.slots[k][seat] === null) out.push(k);
   if (seat === 0) {
     C.gears.forEach((g, i) => { if (!s.gears[i] && fits(g)) out.push('gear' + i); });
@@ -46,7 +66,7 @@ export function slotsFor(s, seat, v) {
   const r = s.slots.radio[seat].indexOf(null);
   if (r >= 0) out.push('radio' + r);
   if (s.coffee < C.coffeeMax) out.push('coffee');
-  return out;
+  return broken ? out.filter(k => !k.startsWith(broken)) : out;
 }
 // 커피 없이 놓을 수 있는 주사위가 하나도 없을 때만 내려놓을 수 있다
 export const canDrop = (s, seat) => s.dice[seat].length > 0 && s.dice[seat].every(d => !slotsFor(s, seat, d.v).length);
@@ -105,18 +125,19 @@ export function act(state, seat, action) {
 
 function lean(s, notes) {
   const [a, b] = s.slots.axis;
-  s.tilt += b - a; // 음수 = 기장 쪽(왼쪽)
-  notes.push(a === b ? '두 눈이 같아 더 기울지 않았어요.' : `${b > a ? '오른쪽' : '왼쪽'}으로 ${Math.abs(b - a)}칸 기울었어요.`);
+  const wind = windOf(s), by = b - a + wind; // 음수 = 기장 쪽(왼쪽)
+  s.tilt += by;
+  notes.push(!by ? wind ? '강풍을 버텨 더 기울지 않았어요.' : '두 눈이 같아 더 기울지 않았어요.' : `${wind ? '강풍까지 더해 ' : ''}${by > 0 ? '오른쪽' : '왼쪽'}으로 ${Math.abs(by)}칸 기울었어요.`);
   if (Math.abs(s.tilt) >= C.tiltCrash) fail(s, 'tilt', `비행기가 ${s.tilt < 0 ? '왼쪽' : '오른쪽'}으로 너무 기울어 균형을 잃었어요.`);
 }
 
 function thrust(s, notes) {
   const total = sum(s.slots.engine);
-  if (s.round === C.rounds) return notes.push(`엔진 합은 ${total}이에요. 제동력이 ${total} 이상이어야 멈춰요.`);
+  if (s.round === roundsOf(s)) return notes.push(`엔진 합은 ${total}이에요. 제동력이 ${total} 이상이어야 멈춰요.`);
   const move = moveFor(s, total);
   for (let i = 0; i < move; i++) {
     if (s.planes[s.pos]) return fail(s, 'collision', '앞을 막은 비행기를 비키게 하지 않고 나아가다 부딪혔어요.');
-    if (s.pos === C.runway) return fail(s, 'overshoot', '속도를 줄이지 못해 활주로를 지나쳤어요.');
+    if (s.pos === runwayOf(s)) return fail(s, 'overshoot', '속도를 줄이지 못해 활주로를 지나쳤어요.');
     s.pos++;
   }
   notes.push(move ? `엔진 합 ${total}, ${move}칸 나아갔어요.` : `엔진 합 ${total}, 제자리에 머물렀어요.`);
@@ -125,9 +146,9 @@ function thrust(s, notes) {
 function endRound(s) {
   for (const seat of [0, 1]) for (const [k, name] of [['axis', '기울기'], ['engine', '엔진']])
     if (s.slots[k][seat] === null) return fail(s, 'missing', `${PEOPLE[seat].of} ${name} 칸이 빈 채로 라운드가 끝났어요.`);
-  if (s.round === C.rounds) return land(s);
-  s.round++; s.phase = 'brief'; s.ready = [false, false]; s.slots = emptySlots();
-  if (s.round === C.rounds && s.pos !== C.runway) fail(s, 'late', `마지막 라운드가 됐는데 활주로까지 ${C.runway - s.pos}칸이 남았어요.`);
+  if (s.round === roundsOf(s)) return land(s);
+  s.round++; s.phase = 'brief'; s.ready = [false, false]; s.slots = emptySlots(); s.event = s.events?.[s.round - 1] ?? null;
+  if (s.round === roundsOf(s) && s.pos !== runwayOf(s)) fail(s, 'late', `마지막 라운드가 됐는데 활주로까지 ${runwayOf(s) - s.pos}칸이 남았어요.`);
 }
 
 // 착륙 조건 점검표. 화면의 할 일 목록에도 쓴다.
@@ -154,7 +175,8 @@ function land(s) {
 
 // 한 사람에게 보내도 되는 상태. 상대의 남은 주사위는 개수만 남긴다.
 export function view(s, seat) {
-  return { ...s, dice: s.dice.map((d, i) => i === seat ? d : d.map(() => null)) };
+  const { events, ...open } = s; // 앞으로 올 천재지변은 알려 주지 않는다
+  return { ...open, dice: s.dice.map((d, i) => i === seat ? d : d.map(() => null)) };
 }
 
 const span = a => a.length ? (a.length === 1 ? `${a[0]}` : `${a[0]}~${a.at(-1)}`) : null;
@@ -171,11 +193,11 @@ export function preview(s, seat, action) {
   else if (kind === 'gear' || kind === 'flap') text = `착륙 준비 하나 완료! ${next.last.notes[0]}`;
   else if (kind === 'brake') text = `마지막 라운드에 엔진 합 ${v}까지 멈출 수 있어요.`;
   else if (kind === 'axis' && s.slots.axis[1 - seat] === null) {
-    const safe = SIX.filter(u => Math.abs(s.tilt + (seat ? v - u : u - v)) < C.tiltCrash), flat = SIX.find(u => s.tilt + (seat ? v - u : u - v) === 0);
+    const safe = SIX.filter(u => Math.abs(s.tilt + windOf(s) + (seat ? v - u : u - v)) < C.tiltCrash), flat = SIX.find(u => s.tilt + windOf(s) + (seat ? v - u : u - v) === 0);
     text = safe.length ? `${mate} ${span(safe)}을 놓으면 버텨요.${flat ? ` ${flat}이면 수평이에요.` : ''}` : `${mate} 무엇을 놓아도 추락해요.`;
     if (!safe.length) return { text, bad: true, next };
   } else if (kind === 'engine' && s.slots.engine[1 - seat] === null) {
-    if (s.round === C.rounds) text = `엔진 합이 제동력 이하여야 해요. 지금 제동력은 ${brakePower(s)}이에요.`;
+    if (s.round === roundsOf(s)) text = `엔진 합이 제동력 이하여야 해요. 지금 제동력은 ${brakePower(s)}이에요.`;
     else text = `${mate} ` + [0, 1, 2].map(m => [span(SIX.filter(u => moveFor(s, u + v) === m)), m]).filter(x => x[0]).map(([r, m]) => `${r}이면 ${m}칸`).join(', ') + '.';
   }
   const lost = next.phase === 'place' && next.dice[seat].length < owed(next, seat);
