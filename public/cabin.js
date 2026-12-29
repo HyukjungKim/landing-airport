@@ -9,7 +9,7 @@ if (pic) { pic.className = 'cabin'; pic.alt = ''; pic.draggable = false; pic.onl
 function fit() {
   if (!host?.isConnected) return;
   const { width, height } = host.getBoundingClientRect(); if (!width || !height) return;
-  const kind = (width > 480 ? 'wide-' : '') + (host.closest('.game') ? 'game' : 'home'), gap = n => Math.abs(Math.log(height / width / SHAPES[n]));
+  const kind = (width > 480 ? 'wide-' : '') + (host.closest('.game') && !(host.closest('.landing') && height / width > .6) ? 'game' : 'home'), gap = n => Math.abs(Math.log(height / width / SHAPES[n]));
   const name = Object.keys(SHAPES).filter(n => n.startsWith(kind)).sort((a, b) => gap(a) - gap(b))[0], src = `/cabin/${name}-${place}.webp`;
   if (pic.getAttribute('src') !== src) pic.src = src; // 새 그림이 올 때까지 앞 그림이 남아 있다
 }

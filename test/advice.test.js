@@ -36,7 +36,7 @@ test('바람이 불어도 작전 회의에서 가장 급한 일이 밀려나지 
   assert.match(first({ event, planes: [1, 0, 0, 0, 0, 0, 0] }), /바로 앞에 비행기/);
   assert.match(first({ event, round: 7, pos: 6, brakes: [2, 4, 6] }), /6 이하/);
 });
-test('나에게는 "내가"라고 말하고, 짝이 놓았으면 필요한 눈을 바로 말한다', () => {
+test('나에게는 "내가"라고 말하고, 상대가 놓았으면 필요한 눈을 바로 말한다', () => {
   const s = g({ phase: 'place', event: { wind: -1 } });
   assert.match(advice(s, 1)[0], /내가 1 더 큰/); assert.match(advice(s, 0)[0], /솜사탕이 1 더 큰/);
   s.slots.axis = [3, null]; assert.match(advice(s, 1)[0], /4를 놓으면 수평/);

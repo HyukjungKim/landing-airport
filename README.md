@@ -16,7 +16,7 @@ npm run bot      # 자동 플레이 1,000판: 성공률과 실패 원인
 npm run e2e      # 브라우저 2개로 착륙과 재접속까지 (dev 서버를 켠 상태에서)
 node test/lesson.mjs  # 연습 라운드
 node test/mixed.mjs   # 배포 중 파일이 섞였을 때 복구
-node test/sound.mjs   # 폐공항의 소리
+node test/sound.mjs   # 소리가 나고 꺼지는지, 효과음마다 크기가 알맞은지
 npm run deploy   # Cloudflare Workers에 배포
 ```
 
@@ -32,7 +32,7 @@ npm run deploy   # Cloudflare Workers에 배포
 | `public/art.js` | 계기판 그림 (SVG) |
 | `public/sky.js` | 창밖 풍경 (WebGL 셰이더) |
 | `public/advice.js` | "왜 여기에 놓지?"에 답하는 짧은 안내 문구 |
-| `public/sound.js` | 폐공항의 소리. 녹음 없이 합성한다 |
+| `public/sound.js` | 배경음과 효과음. 녹음 없이 합성한다 |
 | `public/flight.js` | 비행기의 흔들림 (돌풍 + spring-damper). 세기는 `config.js`의 `FLIGHT` |
 | `worker.js` | 방 서버 (Durable Object). 2주 동안 쓰지 않은 방은 지움 |
 | `bot/` | 자동 플레이 봇, 깰 수 없는 배치 검사, 보고서 |
@@ -41,7 +41,7 @@ npm run deploy   # Cloudflare Workers에 배포
 
 - 공항은 6곳이고 뒤로 갈수록 어렵습니다. 번외로 공포 공항이 하나 있습니다. 배치와 날씨, 비행 길이는 `public/config.js`에서 정합니다.
 - 강풍은 기울기를 정할 때 정해진 칸만큼 더 기울게 하고, 번개는 장치 하나를 한 라운드 동안 못 쓰게 합니다. 이번 라운드의 날씨는 작전 회의 때 둘 다 알고, 앞으로 올 날씨는 서버가 보내지 않습니다.
-- 폐공항의 가짜 비행기는 한 사람에게만 정체를 알려 줍니다. 짝에게 보내는 상태에는 진짜처럼 섞여 있어, 엿봐도 알 수 없습니다.
+- 폐공항의 가짜 비행기는 한 사람에게만 정체를 알려 줍니다. 상대에게 보내는 상태에는 진짜처럼 섞여 있어, 엿봐도 알 수 없습니다.
 - 번개는 첫 라운드와 마지막 라운드를 빼고 장치마다 한 번씩 칩니다.
 - 기울기와 엔진은 두 번째 주사위를 놓는 즉시 판정합니다. 마지막 라운드의 제동은 라운드가 끝날 때 봅니다.
 - 전진할 때 떠나는 칸과 지나가는 칸에 비행기가 있으면 충돌합니다. 도착한 칸에 있는 것은 괜찮습니다.

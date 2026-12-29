@@ -42,6 +42,7 @@ export function newGame({ airport = 'cat', layout, rng = Math.random } = {}) {
     airport, seq: 0, round: 1, phase: 'brief', ready: [false, false], dice: [[], []], turn: 0,
     pos: 0, planes: [...(layout || a.layouts[Math.floor(rng() * a.layouts.length)])], tilt: 0,
     gears: C.gears.map(() => null), flaps: [], brakes: [], coffee: 0, slots: emptySlots(), last: null, result: null,
+    tally: { cleared: [0, 0], coffee: [0, 0], lean: 0 }, // 비행이 끝난 뒤의 요약. 규칙에는 쓰지 않는다
   });
 }
 
@@ -101,7 +102,7 @@ const fail = (s, code, text) => { s.phase = 'over'; s.result = { win: false, cod
 
 export function act(state, seat, action) {
   if (state.phase !== 'place') throw new Error('지금은 주사위를 놓을 수 없어요');
-  if (state.turn !== seat) throw new Error('짝의 차례예요');
+  if (state.turn !== seat) throw new Error(`${PEOPLE[1 - seat].of} 차례예요`);
   const { die, slot, delta = 0 } = action || {};
   const s = structuredClone(state), d = s.dice[seat].find(x => x.id === die);
   if (!d) throw new Error('이미 놓은 주사위예요');
@@ -124,10 +125,10 @@ export function act(state, seat, action) {
   else if (kind === 'radio') {
     s.slots.radio[seat][+slot[5]] = v;
     const cell = radioCell(s, v);
-    if (s.planes[cell]) { s.planes[cell]--; notes.push(`${v}번째 칸의 비행기가 비켜 갔어요.`); }
+    if (s.planes[cell]) { s.planes[cell]--; if (s.tally) s.tally.cleared[seat]++; notes.push(`${v}번째 칸의 비행기가 비켜 갔어요.`); }
     else if (s.event?.ghost === cell) { s.event = null; notes.push('대답이 없어요. 가짜 비행기가 안개로 흩어졌어요.'); }
     else notes.push(`${v}번째 칸에는 비행기가 없었어요.`);
-  } else if (kind === 'coffee') { s.coffee++; notes.push('커피를 한 잔 내렸어요.'); }
+  } else if (kind === 'coffee') { s.coffee++; if (s.tally) s.tally.coffee[seat]++; notes.push('커피를 한 잔 내렸어요.'); }
   else notes.push('놓을 곳이 없어 내려놓았어요.');
   s.last = { seat, slot, v, delta, round: s.round, notes };
 
@@ -141,6 +142,7 @@ function lean(s, notes) {
   const [a, b] = s.slots.axis;
   const wind = windOf(s), by = b - a + wind; // 음수 = 기장 쪽(왼쪽)
   s.tilt += by;
+  if (s.tally) s.tally.lean = Math.max(s.tally.lean, Math.abs(s.tilt));
   notes.push(!by ? wind ? '강풍을 버텨 더 기울지 않았어요.' : '두 눈이 같아 더 기울지 않았어요.' : `${wind ? '강풍까지 더해 ' : ''}${by > 0 ? '오른쪽' : '왼쪽'}으로 ${Math.abs(by)}칸 기울었어요.`);
   if (Math.abs(s.tilt) >= C.tiltCrash) fail(s, 'tilt', `비행기가 ${s.tilt < 0 ? '왼쪽' : '오른쪽'}으로 너무 기울어 균형을 잃었어요.`);
 }

@@ -96,7 +96,7 @@ if (PORT === 'cat') { // 이기면 같은 방에서 바로 다음 공항으로
   await go(a, 'next'); for (const p of ps) await until(p, () => window.last.airport === 'canyon' && window.last.game?.phase === 'brief');
   assert.equal((await last(a)).game.planes.reduce((x, y) => x + y), 7);
 }
-else { // 한 사람이 대기실로 돌아가면 짝의 결과 창도 닫힌다
+else { // 한 사람이 대기실로 돌아가면 상대의 결과 창도 닫힌다
   await go(a, 'lobby'); for (const p of ps) { await p.waitForSelector('.code'); await until(p, () => document.querySelector('#sheet').hidden); }
 }
 console.log(`${PORT}: ${games}번째 비행에서 끝. 만난 결말:`, Object.entries(seen).filter(x => typeof x[1] === 'string'));

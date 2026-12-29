@@ -3,6 +3,7 @@ const PIPS = { 1: [[1, 1]], 2: [[0, 0], [2, 2]], 3: [[0, 0], [1, 1], [2, 2]], 4:
 export const die = (v, cls = '') => `<svg class="die ${cls}" viewBox="0 0 40 40" aria-hidden="true"><rect x="1.5" y="1.500" width="37" height="37" rx="6" class="die-side"/><rect x="3" y="2.500" width="34" height="33.500" rx="5" class="die-face"/>${v ? PIPS[v].map(([x, y]) => `<circle cx="${11 + x * 9}" cy="${10.3 + y * 9}" r="3.100" class="pip"/>`).join('') : ''}</svg>`;
 // 어깨 견장: 기장 네 줄, 부기장 세 줄
 export const badge = seat => `<svg class="badge" viewBox="0 0 30 44" aria-hidden="true"><path d="M3 9l12-7 12 7v33H3z" fill="#10151b" stroke="#4d5862"/><circle cx="15" cy="10" r="2" fill="#d9b45b"/>${Array.from({ length: seat ? 3 : 4 }, (_, i) => `<rect x="3.500" y="${36 - i * 6}" width="23" height="3.400" fill="#d9b45b"/>`).join('')}</svg>`;
+export const speaker = on => `<svg class="spk" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4.500v15L7 15H3z" fill="currentColor"/><path d="${on ? 'M15.500 8.500q3 3.500 0 7M18.300 5.700q5.400 6.300 0 12.600' : 'M15.500 9l6 6M21.500 9l-6 6'}" fill="none" stroke="${on ? 'currentColor' : '#ff8b80'}" stroke-width="2" stroke-linecap="round"/></svg>`;
 export const cup = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 13h22l-3 23H12z" fill="#e9e4d8"/><path d="M10 20h20l-1 9H11z" fill="#8a5a3a"/><path d="M8 9h24v4H8z" fill="#2a3138" stroke="#6c7782"/></svg>';
 
 // 항법 표시기. 우리 위치, 활주로, 다른 비행기(마름모)를 한 줄로 보여 준다

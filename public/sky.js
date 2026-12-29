@@ -370,7 +370,8 @@ const gl = canvas.getContext('webgl', { antialias: false, alpha: false, powerPre
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const flight = newFlight();
 let onSway = () => {}, was = null;
-const want = { prog: 0, fog: 1, alarm: 0, land: 0 }, cur = { ...want };
+const want = { prog: 0, fog: 1, alarm: 0, land: 0, flare: 0 }, cur = { ...want };
+let touching = null; // 착륙 장면: { at: 시작한 때, d: 그때의 거리 }
 let loc, shown = [], prev = 0, scale = 1, slow = 0, queued = false;
 
 // 전진하는 느낌. 바다와 바위섬은 끝없이 흐르고, 활주로는 지금 칸에 맞는 거리에서 조금만 더 다가온다
@@ -380,12 +381,19 @@ let shade = { x: 18, z: 70, at: -99, next: 0 };
 let scene = 0, right = false, flow = 0, stage = 0, runway = 6, since = 0;
 const distance = () => 330 - 314 * cur.prog ** .75 - cur.land * CRUISE.rollout;
 const length = () => 120 + 30 * cur.prog;
-function reset() { Object.assign(cur, want); CRUISE.islets.forEach(([x, z, r, h], i) => Object.assign(place[i], { x, z, r, h, a: z < distance() - CRUISE.coast - r || Math.abs(x) > 100 ? 1 : 0, wait: 0 })); }
+function reset() { touching = null; Object.assign(cur, want); CRUISE.islets.forEach(([x, z, r, h], i) => Object.assign(place[i], { x, z, r, h, a: z < distance() - CRUISE.coast - r || Math.abs(x) > 100 ? 1 : 0, wait: 0 })); }
 function cruise(dt, k) {
   since += dt;
   const near = stage >= runway ? CRUISE.final : (stage + CRUISE.creep * (1 - Math.exp(-since / CRUISE.creepTime))) / runway * CRUISE.final, before = distance();
   want.prog = want.land ? 1 : near;
-  for (const n in want) cur[n] += (want[n] - cur[n]) * (n === 'land' ? 1 - Math.exp(-dt * .6) : want.land ? 1 - Math.exp(-dt * .8) : k);
+  if (touching) { // 고른 속도로 내려와 활주로 끝을 넘은 뒤 바퀴가 닿고, 활주로를 달리며 천천히 멈춘다
+    const t = (performance.now() - touching.at) / 1000, edge = CRUISE.touch - .8, down = Math.min(1, t / edge), run = Math.min(1, Math.max(0, t - edge) / (CRUISE.stop - edge)), low = Math.max(0, down * 2 - 1);
+    cur.prog = ((330 - touching.d + (touching.d - 16) * down) / 314) ** (4 / 3); cur.flare = low * low * (3 - 2 * low); cur.land = run * (2 - run);
+    if (t > CRUISE.touch && !touching.hit) { touching.hit = true; nudge(flight, 'touchdown'); }
+    flight.calm = touching.hit ? FLIGHT.ground + FLIGHT.rumble * (1 - run) : .5;
+    if (run === 1) touching = null;
+  } else
+  for (const n in want) cur[n] += (want[n] - cur[n]) * (n === 'land' || n === 'flare' ? 1 - Math.exp(-dt * .6) : want.land ? 1 - Math.exp(-dt * .8) : k);
   const gone = Math.max(0, before - distance()) + CRUISE.speed * (want.land ? 0 : 1) * dt, shore = distance() - CRUISE.coast;
   flow += gone;
   for (const [i, p] of place.entries()) {
@@ -436,8 +444,7 @@ function draw(ms) {
   shown = shown.filter(a => a.on > .02 || a.live);
   for (const a of shown) { a.z += (a.to - a.z) * k; a.on += ((a.live ? 1 : 0) - a.on) * k; }
   if (still) settle(flight); else stepFlight(flight, dt);
-  onSway((flight.target + (flight.roll.x - flight.target) * .3) / FLIGHT.tilt); // 흔들림은 조금만 보여야 '수평'과 헷갈리지 않는다.
-  // // 자세계도 창밖과 함께 움직인다
+  onSway((flight.target + (flight.roll.x - flight.target) * .3) / FLIGHT.tilt); // 자세계도 창밖과 함께 움직인다. 바람의 흔들림은 조금만 보여야 '수평'과 헷갈리지 않는다
   if (!loc) return;
   const r = canvas.getBoundingClientRect(), q = Math.min(devicePixelRatio || 1, 2, Math.sqrt((r.width > 480 ? 900000 : 320000) / (r.width * r.height || 1))) * scale, w = Math.max(2, Math.round(r.width * q)), h = Math.max(2, Math.round(r.height * q));
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -458,7 +465,7 @@ function draw(ms) {
     if (scene >= 4 && !still && now > bolt.next && (scene === 4 || (scene === 5 && !bolt.next))) bolt = { x: (Math.random() - .5) * .9, seed: Math.random() * 50, at: now, next: now + 5 + Math.random() * 7 };
     const age = now - bolt.at, flash = still || age < 0 ? 0 : Math.min(1, age / .06) * Math.exp(-age * 2.4);
     gl.uniform1f(loc.uWind, wind); gl.uniform1f(loc.uGust, gusting); gl.uniform1f(loc.uFlash, scene >= 4 && flash > .004 ? flash * .8 : 0); gl.uniform2f(loc.uBolt, bolt.x, bolt.seed);
-  } gl.uniform1f(loc.uFlow, flow); gl.uniform1f(loc.uD, distance()); gl.uniform1f(loc.uLand, cur.land);
+  } gl.uniform1f(loc.uFlow, flow); gl.uniform1f(loc.uD, distance()); gl.uniform1f(loc.uLand, cur.flare);
   gl.uniform4fv(loc.uI, new Float32Array(place.flatMap(p => [p.x, p.z, p.r, p.h]))); gl.uniform1fv(loc.uA, new Float32Array(place.map(p => p.a)));
   const t = new Float32Array(40); shown.sort((a, b) => a.to - b.to).slice(0, 10).forEach((a, i) => { const w = still ? 0 : ms / 1000, x = a.x + Math.sin(w * .31 + a.id) * .012, y = a.y + Math.sin(w * .47 + a.id * 2.3) * .007, z = a.z * (1 + Math.sin(w * .19 + a.id * 1.7) * .05); t.set([x * z, y * z, z, a.on], i * 4); });
   gl.uniform4fv(loc.uT, t); gl.drawArrays(gl.TRIANGLES, 0, 3); canvas.style.opacity = 1;
@@ -467,7 +474,7 @@ function plan() { if (!queued) { queued = true; requestAnimationFrame(draw); } }
 if (gl) {
   requestAnimationFrame(() => setTimeout(setup)); // 첫 화면이 그려진 다음에
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); loc = null; });
-  canvas.addEventListener('webglcontextrestored', () => setup);
+  canvas.addEventListener('webglcontextrestored', setup);
   document.addEventListener('visibilitychange', plan); addEventListener('resize', plan);
 }
 // 게임 상태를 풍경의 목표값으로 옮긴다
@@ -477,8 +484,8 @@ export function setSky({ pos = 0, tilt = 0, planes = [], fog = 1, alarm = 0, run
   scene = to; blowing = !!blow;
   if (hit && hit !== strike) bolt.next = shade.next = 0; // 이번 라운드의 번개가 친다
   strike = hit;
-  if (pos !== stage) { const back = pos < stage; stage = pos; since = 0; if (back) { want.prog = pos / goal * CRUISE.final; want.land = 0; reset(); } }
-  runway = goal; Object.assign(want, { fog, alarm, land: landed ? 1 : 0 });
+  if (pos !== stage) { const back = pos < stage; stage = pos; since = 0; if (back) { want.prog = pos / goal * CRUISE.final; want.land = want.flare = 0; reset(); } }
+  runway = goal; Object.assign(want, { fog, alarm, land: landed ? 1 : 0, flare: landed ? 1 : 0 });
   flight.target = -tilt * FLIGHT.tilt;
   flight.calm = landed ? FLIGHT.ground : Math.abs(tilt) === CONFIG.tiltCrash - 1 ? FLIGHT.danger : 1;
   if (blow && !landed) flight.calm *= FLIGHT.windy;
@@ -486,7 +493,7 @@ export function setSky({ pos = 0, tilt = 0, planes = [], fog = 1, alarm = 0, run
     if (pos > was.pos) nudge(flight, 'forward');
     if (gears > was.gears) nudge(flight, 'gear');
     if (flaps > was.flaps) nudge(flight, 'flap');
-    if (landed && !was.landed) nudge(flight, 'touchdown');
+    if (landed && !was.landed && !still) touching = { at: performance.now(), d: distance() };
     if (alarm && !was.alarm) nudge(flight, 'crash');
   }
   was = live ? { pos, gears, flaps, landed, alarm } : null;

@@ -26,7 +26,7 @@ test('선은 라운드마다 바뀌고 번갈아 놓는다', () => {
   assert.deepEqual([s.round, s.phase, s.pos], [2, 'brief', 0]);
   s = ready(ready(s, 0), 1);
   assert.equal(s.turn, 1);
-  assert.throws(() => act(s, 0, { die: 0, slot: 'axis' }), /짝의 차례/);
+  assert.throws(() => act(s, 0, { die: 0, slot: 'axis' }), /솜사탕의 차례/);
 });
 test('기울기: 차이만큼 큰 쪽으로 기울고 누적된다', () => {
   assert.equal(run(at({ tilt: 1 }, [4], [2, 2]), [4, 'axis'], [2, 'axis']).tilt, -1);
@@ -176,4 +176,11 @@ test('굴린 뒤에 나타나는 가짜는 작전 회의 때 자리를 알려 �
 });
 test('가짜 비행기는 마지막 라운드를 빼고 라운드마다 무전이 닿는 빈자리에 나타난다', () => {
   for (let i = 0; i < 60; i++) { const s = newGame({ airport: 'shadow' }); assert.equal(s.events.filter(Boolean).length, 6); assert.equal(s.events[6], null); assert.ok(s.event.ghost >= 0 && s.event.ghost < 6 && s.planes[s.event.ghost] < 2); }
+});
+test('비행 요약: 비킨 비행기, 내린 커피, 가장 기운 때를 사람마다 센다', () => {
+  let s = ready(ready(newGame({ layout: [0, 1, 0, 0, 0, 0, 0] }), 0), 1);
+  s.dice = [[2, 5, 3, 3], [3, 3, 1, 1]].map(a => a.map((v, id) => ({ id, v })));
+  for (const [seat, die, slot] of [[0, 0, 'radio0'], [1, 2, 'coffee'], [0, 1, 'axis'], [1, 0, 'axis']]) s = act(s, seat, { die, slot });
+  assert.deepEqual(s.tally, { cleared: [1, 0], coffee: [0, 1], lean: 2 });
+  delete s.tally; act(s, 0, { die: 2, slot: 'coffee' }); // 기록이 없던 때 시작한 게임도 이어진다
 });

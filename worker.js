@@ -42,7 +42,7 @@ export class Room extends DurableObject {
   socks(token, except) { return this.ctx.getWebSockets(token).filter(w => w !== except && w.readyState === 1); }
   seen(token, except) { return Math.max(0, ...this.socks(token, except).map(w => Math.max(w.deserializeAttachment()?.at || 0, +(this.ctx.getWebSocketAutoResponseTimestamp(w) || 0)))); }
   present(token, except) { return !!token && Date.now() - this.seen(token, except) < STALE; }
-  // 신호가 말없이 끊긴 사람을 짝에게 알리려고, 접속한 사람이 있는 동안에만 자주 깨어난다
+  // 신호가 말없이 끊긴 사람을 상대에게 알리려고, 접속한 사람이 있는 동안에만 자주 깨어난다
   async arm(r) {
     const live = r.seats.filter(t => this.present(t)).map(t => this.seen(t));
     await this.ctx.storage.setAlarm(live.length ? Math.max(Math.min(...live) + STALE + 300, Date.now() + 1000) : r.touched + KEEP);
@@ -96,7 +96,7 @@ export class Room extends DurableObject {
       else if (m.type === 'lobby' && idle) r.game = null;
       else if (m.type === 'airport' && !r.game) { newGame({ airport: m.airport }); r.airport = m.airport; }
       else if ((m.type === 'start' && !r.game) || (m.type === 'again' && r.game?.phase === 'over')) {
-        if (!r.seats.every(t => this.present(t))) throw new Error('짝이 들어와야 출발할 수 있어요');
+        if (!r.seats.every(t => this.present(t))) throw new Error('두 사람이 모두 들어와야 출발할 수 있어요');
         const airport = m.airport || r.airport;
         r.game = newGame({ airport, rng }); r.airport = airport;
       } else if (m.type === 'ready' && r.game && m.round === r.game.round && r.game.phase === 'brief') r.game = ready(r.game, seat, m.on !== false, rng);

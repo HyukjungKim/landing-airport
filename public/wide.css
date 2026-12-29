@@ -20,6 +20,8 @@
   .hand .d:hover:not(:disabled) { transform: translateY(-3px); }
 }
 
+.call { font-size: 28px; padding: 10px 26px; } .report dt, .report span { font-size: 14px; } .report b { font-size: 25px; }
+
 /* 세로로 든 태블릿: 폰과 같은 순서로 크게 */
 @media not all and (min-width: 900px) and (orientation: landscape) {
   .home .glass { height: 44dvh; } .home.wait .glass { height: 34dvh; }

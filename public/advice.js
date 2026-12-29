@@ -16,10 +16,10 @@ const side = n => n < 0 ? '왼쪽' : '오른쪽';
 export const DEVICE = { radio: '무전', coffee: '커피', gear: '바퀴', flap: '날개', brake: '브레이크' };
 // 이번 라운드의 천재지변
 export function alertOf(s, seat) {
-  const w = windOf(s), b = brokenOf(s), g = s.event?.ghost, talk = s.phase === 'brief';
+  const w = windOf(s), b = brokenOf(s), g = s.event?.ghost, talk = s.phase === 'brief', mate = PEOPLE[seat === undefined ? s.event?.seer ?? 1 : 1 - seat];
   if (s.event?.omen) return '너무 조용해요. 지금 비행기들의 위치를 둘 다 외워 두세요.';
-  if (g === true) return talk ? '가짜 비행기가 하나 섞였어요. 짝은 알아요. 물어보세요!' : '가짜 비행기가 하나 있어요. 기억을 믿으세요.';
-  if (g >= 0) return talk ? `${g - s.pos + 1}번 칸에 가짜가 있어요! 짝은 모르니 알려 주세요.` : `${g - s.pos + 1}번 칸에 가짜 비행기가 있어요. 짝은 진짜로 보고 있어요.`;
+  if (g === true) return talk ? `가짜 비행기가 하나 섞였어요. ${mate.top} 알아요. 물어보세요!` : '가짜 비행기가 하나 있어요. 기억을 믿으세요.';
+  if (g >= 0) return talk ? `${g - s.pos + 1}번 칸에 가짜가 있어요! ${mate.top} 모르니 알려 주세요.` : `${g - s.pos + 1}번 칸에 가짜 비행기가 있어요. ${mate.top} 진짜로 보고 있어요.`;
   if (w && talk) {
     const due = s.tilt + w, i = due < 0 ? 1 : 0;
     return `${side(w)}으로 강풍 ${Math.abs(w)}칸! ` + (due ? `기울기에 ${i === seat ? '내가' : PEOPLE[i].sub} ${Math.abs(due)} 더 큰 눈.` : '기울기에 둘이 같은 눈.');
@@ -47,7 +47,7 @@ export function advice(s, seat) {
   const due = s.tilt + windOf(s); // 바람까지 더하면 기울 만큼
   if (s.slots.axis.includes(null)) {
     const mine = seat !== undefined && s.slots.axis[seat] === null, mate = mine ? s.slots.axis[1 - seat] : null;
-    if (mate !== null) { // 짝이 이미 놓았으면 필요한 눈을 바로 말한다
+    if (mate !== null) { // 상대가 이미 놓았으면 필요한 눈을 바로 말한다
       const v = seat ? mate - due : mate + due, tip = v >= 1 && v <= 6 ? `기울기에 ${after(v, '을', '를')} 놓으면 수평이에요.` : `기울기에 ${v > 6 ? '가장 큰' : '가장 작은'} 눈을 놓아 버텨요.`;
       due ? out.unshift(tip) : out.push(tip);
     } else {
