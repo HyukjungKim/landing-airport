@@ -15,6 +15,7 @@ npm test         # 규칙과 봇 테스트
 npm run bot      # 자동 플레이 1,000판: 성공률과 실패 원인
 npm run e2e      # 브라우저 2개로 착륙과 재접속까지 (dev 서버를 켠 상태에서)
 node test/lesson.mjs  # 연습 라운드
+node test/mixed.mjs   # 배포 중 파일이 섞였을 때 복구
 npm run deploy   # Cloudflare Workers에 배포
 ```
 

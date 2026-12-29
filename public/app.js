@@ -326,3 +326,4 @@ watchSway(roll => { // 오른쪽이 내려가면 음수. 한 칸이 20도
 const room = new URLSearchParams(location.search).get('room'), seatNow = store(sessionStorage, 'seat');
 if (room && seatNow?.code === room) enter(seatNow);
 else { render(); if (room) guard(join)(room).then(() => { if (!net) history.replaceState(null, '', '/'); }); }
+window.booted = true; try { sessionStorage.removeItem('retry'); } catch { /* 저장소를 못 쓰는 창 */ }

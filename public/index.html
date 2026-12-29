@@ -18,6 +18,15 @@
 <div id="app"></div>
 <div id="sheet" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
+<script>
+// 새 버전이 퍼지는 몇 초 동안 새 파일과 옛 파일이 섞이면 화면이 뜨지 않는다. 그때는 잠시 뒤 다시 불러온다
+addEventListener('error', e => {
+  if (window.booted || (e.target !== window && e.target.tagName !== 'SCRIPT')) return;
+  let n = 9; try { n = +sessionStorage.getItem('retry') || 0; sessionStorage.setItem('retry', n + 1); } catch {}
+  document.getElementById('app').textContent = n < 8 ? '새 버전을 불러오는 중이에요.' : '화면을 불러오지 못했어요. 새로 고침해 주세요.';
+  if (n < 8) setTimeout(() => location.reload(), 3000);
+}, true);
+</script>
 <script type="module" src="/app.js"></script>
 </body>
 </html>
