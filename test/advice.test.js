@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { advice, WHY } from '../public/advice.js';
+import { newGame, preview } from '../public/engine.js';
+const g = o => ({ ...newGame({ layout: [0, 0, 0, 0, 0, 0, 0] }), ...o });
+const first = o => advice(g(o))[0];
+test('가장 급한 일을 먼저 알려 준다', () => {
+  assert.match(first({}), /1칸 가요. 엔진 합 5~8/);
+  assert.match(first({ round: 4, pos: 2 }), /2칸 가요. 엔진 합 9 이상/);
+  assert.match(first({ round: 3, pos: 4 }), /여유/);
+  assert.match(first({ round: 5, pos: 6, gears: [1, null, null] }), /5 이하로 해서 제자리/);
+  assert.match(first({ planes: [1, 0, 0, 0, 0, 0, 0] }), /무전 1/);
+  assert.match(first({ round: 7, pos: 6, brakes: [2, 4] }), /4 이하/);
+  assert.match(first({ round: 7, pos: 6 }), /브레이크부터/);
+});
+test('기울면 어느 쪽이 큰 눈을 놓을지 알려 준다', () => {
+  assert.ok(advice(g({ tilt: -1 })).some(t => /왼쪽.*솜사탕이/.test(t)));
+  assert.ok(advice(g({ tilt: 1 })).some(t => /오른쪽.*누룽지가/.test(t)));
+});
+test('안내는 짧다', () => { for (const t of Object.values(WHY)) assert.ok(t.length <= 46, t); });
+test('미리보기는 커피와 무전의 쓸모를 말한다', () => {
+  const s = { ...g({ planes: [0, 1, 0, 0, 0, 0, 0] }), phase: 'place', dice: [[2, 2, 2, 2].map((v, id) => ({ id, v })), [null, null, null, null]] };
+  assert.match(preview(s, 0, { die: 0, slot: 'coffee' }).text, /눈을 1/);
+  assert.match(preview(s, 0, { die: 0, slot: 'radio0' }).text, /비켜요/);
+});

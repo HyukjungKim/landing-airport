@@ -166,6 +166,10 @@ export function preview(s, seat, action) {
   let text = next.last.notes.join(' ');
   if (bad) text = next.result.text;
   else if (next.result) text = next.result.text;
+  else if (kind === 'coffee') text = '커피 1잔을 얻어요. 나중에 주사위 눈을 1 바꿀 수 있어요.';
+  else if (kind === 'radio') text = s.planes[radioCell(s, v)] ? `${v}번 칸의 비행기가 비켜요. 그 칸을 지나도 안전해져요.` : `${v}번 칸에는 비행기가 없어요. 놓아도 효과가 없어요.`;
+  else if (kind === 'gear' || kind === 'flap') text = `착륙 준비 하나 완료! ${next.last.notes[0]}`;
+  else if (kind === 'brake') text = `마지막 라운드에 엔진 합 ${v}까지 멈출 수 있어요.`;
   else if (kind === 'axis' && s.slots.axis[1 - seat] === null) {
     const safe = SIX.filter(u => Math.abs(s.tilt + (seat ? v - u : u - v)) < C.tiltCrash), flat = SIX.find(u => s.tilt + (seat ? v - u : u - v) === 0);
     text = safe.length ? `${mate} ${span(safe)}을 놓으면 버텨요.${flat ? ` ${flat}이면 수평이에요.` : ''}` : `${mate} 무엇을 놓아도 추락해요.`;

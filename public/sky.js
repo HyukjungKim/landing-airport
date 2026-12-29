@@ -2,12 +2,12 @@
 // 비행기: raymarched SDF + smooth union + rim light. 달: maria(어두운 바다), 크레이터, terminator, limb darkening.
 // 섬: heightfield raymarching + ridged multifractal, 경사에 따른 재질(slope-based material), 해안 포말(shoreline foam).
 // 바다: Gerstner 방향파 + Fresnel 반사 + 달빛 specular. 안개: domain-warped fBm + 거리 감쇠. 불빛: bloom 흉내.
-import { CONFIG, FLIGHT, TRAFFIC } from './config.js';
+import { CONFIG, CRUISE, FLIGHT, TRAFFIC } from './config.js';
 import { newFlight, nudge, settle, stepFlight } from './flight.js';
 
 const FRAG = `
 precision highp float;
-uniform vec2 uRes; uniform float uTime, uRoll, uProg, uFog, uAlarm; uniform vec3 uSway; uniform vec4 uT[8];
+uniform vec2 uRes; uniform float uTime, uRoll, uProg, uFog, uAlarm; uniform vec3 uSway; uniform float uFlow, uD, uLand; uniform vec4 uI[7]; uniform float uA[7]; uniform vec4 uT[8];
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y); }
 float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*noise(p); p=mat2(1.6,1.2,-1.2,1.6)*p; a*=.5; } return s; }
@@ -66,10 +66,7 @@ float craft(vec3 p){
 }
 // 섬 지형. 좌표는 (가로, 활주로 입구에서의 거리)
 float ridge(vec2 p){ float a=.5,s=0.,w=1.; for(int i=0;i<3;i++){ float n=1.-abs(noise(p)*2.-1.); n*=n*w; w=clamp(n*1.8,0.,1.); s+=a*n; p=mat2(1.7,1.1,-1.1,1.7)*p+3.7; a*=.5; } return s*1.25; }
-vec4 islet(float i){ // 가로, 거리, 반지름, 높이. 진입로(가운데)는 비워 둔다
-  if(i<1.5) return vec4(-29.,-52.,11.,7.5); if(i<2.5) return vec4(45.,-34.,14.,11.); if(i<3.5) return vec4(-25.,-152.,9.,8.);
-  if(i<4.5) return vec4(33.,-196.,11.,10.); if(i<5.5) return vec4(-92.,8.,24.,17.); if(i<6.5) return vec4(27.,-88.,5.,7.); return vec4(104.,46.,26.,19.);
-}
+vec2 seed(float i){ return vec2(i*17.3,i*9.1); } // 바위섬마다 다른 모양. 무늬는 섬과 함께 움직인다
 float coast(vec2 p,vec4 k){ return length(p-k.xy)/k.z+(noise(p*.21+k.xy)-.5)*.5+(noise(p*.75)-.5)*.16; } // 1이 물가
 // y는 광선의 높이. 땅이 닿을 수 없는 높이면 무늬 계산을 건너뛰고 상한만 돌려준다
 float isleH(vec2 p,vec4 k,float y){ float c=coast(p,k),b=1.-c*c; if(b<0.) return b; float env=k.w*pow(b,.62)*1.5+.4; if(y>env) return env; return k.w*pow(b,.62)*(.30+.95*ridge(p*.13+k.xy*.7))+noise(p*1.9)*.35*b; }
@@ -105,6 +102,7 @@ mat3 pose(vec4 a,float i){ // 비스듬히 위에서 본 자세. 저마다 조�
   return mat3(cr,sr,0.,-sr,cr,0.,0.,0.,1.)*mat3(1.,0.,0.,0.,cq,sq,0.,-sq,cq)*mat3(cy,0.,sy,0.,1.,0.,-sy,0.,cy);
 }
 float stars(vec3 d){ vec2 q=d.xy/d.z*46.; vec2 g=floor(q); float r=hash(g); vec2 o=vec2(hash(g+7.),hash(g+13.))*.7+.15; return step(.90,r)*smoothstep(.10,.0,length(fract(q)-o))*(.4+.6*hash(g+3.))*(.8+.2*sin(uTime*2.+r*90.)); }
+float tiled(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); vec2 a=mod(i,289.),b=mod(i+1.,289.); return mix(mix(hash(a),hash(vec2(b.x,a.y)),f.x),mix(hash(vec2(a.x,b.y)),hash(b),f.x),f.y); }
 vec2 wave(vec2 p,float fade){ // 네 방향으로 흐르는 파도의 기울기
   vec2 n=vec2(0.); float t=uTime;
   vec2 d; float k,a;
@@ -112,7 +110,7 @@ vec2 wave(vec2 p,float fade){ // 네 방향으로 흐르는 파도의 기울기
   d=vec2(-.62,.78); k=.95; a=.042; n+=d*a*cos(dot(d,p)*k-t*1.5);
   d=vec2(.86,.51); k=1.7; a=.036; n+=d*a*cos(dot(d,p)*k-t*2.1);
   d=vec2(-.2,.98); k=3.1; a=.030; n+=d*a*cos(dot(d,p)*k-t*2.9);
-  n+=(vec2(noise(p*2.3+t*.6),noise(p*2.3-t*.5+9.))-.5)*.16;
+  n+=(vec2(tiled(p*2.3+t*.6),tiled(p*2.3-t*.5+9.))-.5)*.16;
   return n*fade;
 }
 void main(){
@@ -120,12 +118,12 @@ void main(){
   float s=sin(uRoll),c=cos(uRoll); p=mat2(c,s,-s,c)*p;
   p+=uSway.xy;
   vec3 rd=normalize(vec3(p.x*.62,p.y*.62-.035,1.));
-  float alt=mix(15.,3.0,uProg)*(1.+uSway.z), D=mix(330.,16.,pow(uProg,.75)), len=mix(120.,150.,uProg), W=5.2;
+  float alt=mix(15.,3.0,uProg)*(1.+uSway.z)*(1.-.45*uLand), D=uD, len=mix(120.,150.,uProg), W=5.2;
   float dens=uFog*mix(.0100,.0016,uProg);
-  vec3 col; float t=2000.,veil=0.;
+  vec3 col; float t=2000.,veil=0.,fogPatch=0.;
   vec3 lamp=vec3(1.,.72,.36);
   if(rd.y<0.){
-    t=alt/-rd.y; vec2 w=rd.xz*t; vec2 z=vec2(w.x,w.y+uTime*(1.-uProg)*3.);
+    t=alt/-rd.y; vec2 w=rd.xz*t; vec2 z=vec2(w.x,w.y+uFlow);
     vec2 n=wave(z*.55,1./(1.+t*.012)); vec3 N=normalize(vec3(-n.x,1.,-n.y));
     vec3 R=reflect(rd,N); R.y=abs(R.y);
     float F=.02+.98*pow(1.-max(dot(-rd,N),0.),5.);
@@ -134,11 +132,12 @@ void main(){
     col+=lamp*.55*exp(-abs(w.x+n.x*30.)*.16)*smoothstep(D-70.,D,w.y)*step(w.y,D)*(.35+2.2*max(n.y+.06,0.)*5.);
     // 섬과 활주로
     vec2 lp=vec2(w.x,w.y-D); float me=mainEdge(lp,len),aw=.25+t*.012,in1=smoothstep(aw,-aw,me),shore=me;
-    for(int i=1;i<8;i++){ vec4 k=islet(float(i)); if(abs(lp.x-k.x)>k.z*1.7||abs(lp.y-k.y)>k.z*1.7) continue; float c=(coast(lp,k)-1.)*k.z; shore=min(shore,c); }
+    for(int i=0;i<7;i++){ vec4 k=uI[i]; if(uA[i]<.02||abs(w.x-k.x)>k.z*1.7||abs(w.y-k.y)>k.z*1.7) continue; vec2 sd=seed(float(i+1)); float c=(coast(w-k.xy+sd,vec4(sd,k.zw))-1.)*k.z; shore=min(shore,mix(9.,c,uA[i])); }
     float fn=noise(lp*1.7+vec2(uTime*.25,-uTime*.2)),roll=sin(shore*1.5+uTime*1.15+noise(lp*.3)*5.);
     float foam=smoothstep(4.2,.0,shore)*smoothstep(-1.2,.2,shore)*smoothstep(.15,.95,roll*.45+fn*.75)+smoothstep(.9+aw,.0,abs(shore))*(.35+.55*fn);
     col=mix(col,vec3(.06,.125,.135),smoothstep(6.,0.,shore)*.45); // 얕은 물
     col=mix(col,vec3(.50,.56,.62),clamp(foam,0.,1.)*.80/(1.+t*.004));
+    float patchy=tiled(vec2(z.x*.045,z.y*.028)); fogPatch=smoothstep(.50,.90,patchy*.7+tiled(z*.11)*.3)*smoothstep(330.,60.,t)*smoothstep(6.,26.,t); // 수면에 깔린 안개 조각도 뒤로 흐른다
     vec3 land=mix(vec3(.030,.048,.034),vec3(.082,.098,.060),noise(w*.6)*.6+fbm(w*.13)*.6)*(.85+.3*noise(w*3.));
     land=mix(vec3(.165,.155,.125),land,smoothstep(-.5,-4.5,me+(noise(w*.5)-.5)*2.)); // 모래톱
     land=mix(land,vec3(.075,.085,.060),smoothstep(W+4.,W+1.,abs(w.x))*step(-6.,lp.y)*.8);
@@ -159,27 +158,29 @@ void main(){
   // 섬마다 감싼 원기둥 안에서만 광선을 전진시킨다
   float best=t; vec2 az=rd.xz/length(rd.xz); float hz=length(rd.xz);
   for(int i=0;i<8;i++){
-    float fi=float(i); vec4 k=i==0?vec4(0.,len*.60,len*.50,24.):islet(fi); vec2 c=vec2(k.x,k.y+D); float R=k.z*(i==0?1.:1.18);
+    float fi=float(i),al=1.; vec4 k; vec2 o; // o: 화면 좌표에서 섬 좌표로 옮기는 값
+    if(i==0){ k=vec4(0.,len*.60,len*.50,24.); o=vec2(0.,D); } else { vec4 u=uI[i-1]; al=uA[i-1]; if(al<.02) continue; k=vec4(seed(fi),u.zw); o=u.xy-k.xy; }
+    vec2 c=k.xy+o; float R=k.z*(i==0?1.:1.18);
     float b=dot(c,az),q=dot(c,c)-b*b; if(q>R*R) continue; float e=sqrt(R*R-q); if(b+e<1.) continue;
     float ta=max(b-e,.6)/hz,tb=(b+e)/hz,top=k.w*1.25;
     if(rd.y<0.&&t<1999.&&t<ta){ // 물에 비친 섬 그림자
-      float y=(b/hz-t)*-rd.y,pr=i==0?0.:k.w*.75*(1.-q/(k.z*k.z)); col*=1.-.50*smoothstep(pr,pr*.3,y+(noise(rd.xz*t*.6+uTime*.6)-.5)*1.6)*step(.01,pr); continue; }
+      float y=(b/hz-t)*-rd.y,pr=i==0?0.:k.w*.75*(1.-q/(k.z*k.z)); col*=1.-.50*al*smoothstep(pr,pr*.3,y+(noise(rd.xz*t*.6+uTime*.6)-.5)*1.6)*step(.01,pr); continue; }
     if(alt+rd.y*ta>top&&rd.y>=0.) continue; if(alt+rd.y*tb>top&&rd.y>0.) tb=(top-alt)/rd.y; tb=min(tb,best); if(ta>=tb) continue;
     float s0=ta,s1=ta,hit=0.,mn=i==0?.55:.30;
-    for(int j=0;j<80;j++){ if(s1>tb) break; vec3 P=vec3(0.,alt,0.)+rd*s1; float g=P.y-landH(vec2(P.x,P.z-D),k,fi,len,P.y); if(g<0.){ hit=1.; break; } s0=s1; s1+=max(mn+s1*.009,g*.72); }
+    for(int j=0;j<80;j++){ if(s1>tb) break; vec3 P=vec3(0.,alt,0.)+rd*s1; float g=P.y-landH(P.xz-o,k,fi,len,P.y); if(g<0.){ hit=1.; break; } s0=s1; s1+=max(mn+s1*.009,g*.72); }
     if(hit<.5) continue;
-    for(int j=0;j<6;j++){ float m=(s0+s1)*.5; vec3 P=vec3(0.,alt,0.)+rd*m; if(P.y<landH(vec2(P.x,P.z-D),k,fi,len,P.y)) s1=m; else s0=m; }
-    vec3 P=vec3(0.,alt,0.)+rd*s1; P.z-=D; if(P.y<.02) continue; float ep=.10+s1*.0022;
+    for(int j=0;j<6;j++){ float m=(s0+s1)*.5; vec3 P=vec3(0.,alt,0.)+rd*m; if(P.y<landH(P.xz-o,k,fi,len,P.y)) s1=m; else s0=m; }
+    vec3 P=vec3(0.,alt,0.)+rd*s1; P.xz-=o; if(P.y<.02) continue; float ep=.10+s1*.0022;
     vec3 N=normalize(vec3(landH(P.xz-vec2(ep,0.),k,fi,len,-99.)-landH(P.xz+vec2(ep,0.),k,fi,len,-99.),2.*ep,landH(P.xz-vec2(0.,ep),k,fi,len,-99.)-landH(P.xz+vec2(0.,ep),k,fi,len,-99.)));
-    col=landColor(P,N,rd,fi,s1); best=t=s1; veil=0.;
+    col=mix(col,landColor(P,N,rd,fi,s1),al); if(al>.5){ best=t=s1; veil=0.; }
   }
   { // 바위섬 위의 등대
-    vec4 k=islet(1.); float zz=k.y+D; if(zz>3.){
-      float by=isleH(k.xy,k,-99.)-.4; vec2 e=rd.xy/rd.z*zz-vec2(k.x,by-alt); float hh=clamp(e.y/5.,0.,1.),wd=mix(.62,.40,hh),aa=zz*.004;
+    vec4 k=uI[0]; vec2 sd=seed(1.); float zz=k.y; if(zz>3.&&uA[0]>.02){
+      float by=isleH(sd,vec4(sd,k.zw),-99.)-.4; vec2 e=rd.xy/rd.z*zz-vec2(k.x,by-alt); float hh=clamp(e.y/5.,0.,1.),wd=mix(.62,.40,hh),aa=zz*.004;
       float tower=smoothstep(wd+aa,wd-aa,abs(e.x))*step(0.,e.y)*step(e.y,5.),room=smoothstep(.36+aa,.36-aa,abs(e.x))*step(5.,e.y)*step(e.y,5.8),deck=step(abs(e.x),.62)*step(abs(e.y-5.),.09),cap=step(5.8,e.y)*step(abs(e.x),.5*(6.4-e.y)/.6);
       if(zz<t+k.z&&max(max(tower,room),max(deck,cap))>0.){
         float sh=clamp(.35+.75*(e.x/wd*.5+.5),0.,1.1); vec3 pc=mix(vec3(.62,.63,.62),vec3(.42,.07,.05),step(.5,fract(e.y*.4+.1)))*sh*.62;
-        pc=mix(pc,vec3(.05),max(deck,cap)); pc=mix(pc,lamp*1.6,room*(1.-cap)); col=mix(col,pc,max(max(tower,room),max(deck,cap))); t=zz; veil=0.; }
+        pc=mix(pc,vec3(.05),max(deck,cap)); pc=mix(pc,lamp*1.6,room*(1.-cap)); col=mix(col,pc,uA[0]*max(max(tower,room),max(deck,cap))); t=zz; veil=0.; }
     } }
   // 안개
   float low=exp(-max(rd.y,0.)*mix(7.,16.,uProg));
@@ -187,6 +188,7 @@ void main(){
   vec2 q=rd.xy/rd.z*vec2(2.2,5.); vec2 wq=vec2(fbm(q+uTime*.05),fbm(q+vec2(5.2,1.3)-uTime*.04));
   float mist=fbm(q+wq*2.2+vec2(uTime*.07,uTime*.02));
   float band=exp(-abs(rd.y+.02)*mix(5.,14.,uProg));
+  f+=fogPatch*uFog*mix(.30,.14,uProg);
   f=clamp(f*(.55+.9*mist)+uFog*mix(.62,.10,uProg)*band*smoothstep(.25,.75,mist),0.,.97);
   vec3 fogc=mix(vec3(.20,.235,.29),vec3(.34,.37,.42),mist)+vec3(.12,.13,.15)*pow(max(dot(rd,normalize(MOON)),0.),8.);
   fogc+=lamp*.30*exp(-length((rd.xy/rd.z-vec2(0.,-alt/D))*vec2(1.,1.7))*9.)*mix(.6,.35,uProg);
@@ -194,19 +196,19 @@ void main(){
   // 활주로 불빛
   vec3 L=vec3(0.); float px=1.6/uRes.x;
   for(int i=0;i<13;i++) for(int k=0;k<2;k++){
-    float zz=D+float(i)*len/12.; vec2 g=vec2((k==0?-W:W)/zz,-alt/zz); vec2 e=rd.xy/rd.z-g;
+    float zz=D+float(i)*len/12.; if(zz<1.5) continue; vec2 g=vec2((k==0?-W:W)/zz,-alt/zz); vec2 e=rd.xy/rd.z-g;
     float r=dot(e,e), size=.0000026+.0009/(zz*zz)*.4+px*px*.25;
     vec3 tint=i==0?vec3(.25,1.,.45):i>10?vec3(1.,.28,.18):lamp;
     L+=tint*(size/(r+size*.35))*exp(-zz*dens*.55)*.55;
   }
   for(int i=1;i<8;i++){ float zz=D-float(i)*mix(6.,1.6,uProg); if(zz<2.) continue; vec2 e=rd.xy/rd.z-vec2(0.,-alt/zz); // 진입등이 활주로 쪽으로 달린다
     float run=.45+1.5*smoothstep(.75,1.,fract(uTime*.9+float(i)*.14)); float size=.0000022+px*px*.25; L+=vec3(.85,.92,1.)*run*(size/(dot(e,e)+size*.35))*exp(-zz*dens*.55)*.4; }
-  { vec4 k=islet(1.); float zz=k.y+D; if(zz>3.){ // 등대 불빛이 돌며 안개를 훑는다
-    vec2 g=vec2(k.x,isleH(k.xy,k,-99.)+4.95-alt)/zz,e=rd.xy/rd.z-g; float th=uTime*.75,face=max(0.,-cos(th)),at=exp(-zz*dens*.5);
+  { vec4 k=uI[0]; vec2 sd=seed(1.); float zz=k.y; if(zz>3.&&uA[0]>.02){ // 등대 불빛이 돌며 안개를 훑는다
+    vec2 g=vec2(k.x,isleH(sd,vec4(sd,k.zw),-99.)+4.95-alt)/zz,e=rd.xy/rd.z-g; float th=uTime*.75,face=max(0.,-cos(th)),at=exp(-zz*dens*.5)*uA[0];
     float sz=.000010+px*px*.3; L+=lamp*(.5+2.2*pow(face,24.))*sz/(dot(e,e)+sz*.35)*at;
     float dir=sin(th),along=e.x*sign(dir),beam=exp(-abs(e.y-e.x*.03)*mix(90.,26.,clamp(along*1.6,0.,1.)))*smoothstep(0.,.02,along)*exp(-along*2.2)*abs(dir);
     L+=vec3(1.,.88,.62)*beam*.17*uFog*at*(.6+.8*mist); } }
-  for(int i=0;i<5;i++){ float fi=float(i); vec3 w=vec3(-13.5-fi*2.3,1.1+hash(vec2(fi,2.))*.8,D+len*(.10+.055*fi)); vec2 e=rd.xy/rd.z-vec2(w.x,w.y-alt)/w.z; // 활주로 옆 마을 불빛
+  for(int i=0;i<5;i++){ float fi=float(i); vec3 w=vec3(-13.5-fi*2.3,1.1+hash(vec2(fi,2.))*.8,D+len*(.10+.055*fi)); if(w.z<2.) continue; vec2 e=rd.xy/rd.z-vec2(w.x,w.y-alt)/w.z; // 활주로 옆 마을 불빛
     float sz=.0000016+px*px*.16; L+=lamp*.45*sz/(dot(e,e)+sz*.4)*exp(-w.z*dens*.55); }
   // 다른 비행기의 항법등: 왼쪽 빨강, 오른쪽 초록, 흰 섬광
   for(int i=0;i<8;i++){ vec4 a=uT[i]; if(a.w<.01) continue; float fi=float(i);
@@ -250,9 +252,36 @@ const gl = canvas.getContext('webgl', { antialias: false, alpha: false, powerPre
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const flight = newFlight();
 let onSway = () => {}, was = null;
-const want = { prog: 0, fog: 1, alarm: 0 }, cur = { ...want };
-let loc, traffic = [], shown = [], prev = 0, scale = 1, slow = 0, queued = false;
+const want = { prog: 0, fog: 1, alarm: 0, land: 0 }, cur = { ...want };
+let loc, shown = [], prev = 0, scale = 1, slow = 0, queued = false;
 
+// 전진하는 느낌. 바다와 바위섬은 끝없이 흐르고, 활주로는 지금 칸에 맞는 거리에서 조금만 더 다가온다
+const place = CRUISE.islets.map(([x, z, r, h]) => ({ x, z, r, h, a: 1, wait: 0 }));
+let flow = 0, stage = 0, runway = 6, since = 0;
+const distance = () => 330 - 314 * cur.prog ** .75 - cur.land * CRUISE.rollout;
+const length = () => 120 + 30 * cur.prog;
+function reset() { Object.assign(cur, want); CRUISE.islets.forEach(([x, z, r, h], i) => Object.assign(place[i], { x, z, r, h, a: z < distance() - CRUISE.coast - r || Math.abs(x) > 100 ? 1 : 0, wait: 0 })); }
+function cruise(dt, k) {
+  since += dt;
+  const near = stage >= runway ? CRUISE.final : (stage + CRUISE.creep * (1 - Math.exp(-since / CRUISE.creepTime))) / runway * CRUISE.final, before = distance();
+  want.prog = want.land ? 1 : near;
+  for (const n in want) cur[n] += (want[n] - cur[n]) * (n === 'land' ? 1 - Math.exp(-dt * .6) : want.land ? 1 - Math.exp(-dt * .8) : k);
+  const gone = Math.max(0, before - distance()) + CRUISE.speed * (want.land ? 0 : 1) * dt, shore = distance() - CRUISE.coast;
+  flow += gone;
+  for (const [i, p] of place.entries()) {
+    const side = Math.abs(p.x) > 100;
+    p.z -= gone;
+    p.a = Math.min(1, p.a + dt / 5);
+    if (p.z + p.r > 0) continue;
+    // 지나간 섬은 잠시 뒤 먼 안개 속에서 다시 나타난다. 가운데 섬은 해안까지 바다가 남아 있을 때만
+    p.a = 0; p.wait -= dt;
+    const far = side ? 300 + Math.random() * 60 : shore - p.r - 8 - Math.random() * 20;
+    if (p.wait > 0 || (!side && far < 58)) continue;
+    const [x] = CRUISE.islets[i];
+    if (place.some(o => o !== p && o.z > 0 && Math.hypot(o.x - x, o.z - far) < (o.r + p.r) * 1.6)) continue;
+    Object.assign(p, { z: far, x: x + (side ? Math.sign(x) * Math.random() * 14 : (Math.random() - .5) * 6), wait: 1 + Math.random() * 5 });
+  }
+}
 function setup() {
   const make = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s)); return s; };
   const pr = gl.createProgram();
@@ -260,7 +289,7 @@ function setup() {
   gl.linkProgram(pr); gl.useProgram(pr);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.bindAttribLocation(pr, 0, 'a'); gl.vertexAttribPointer(gl.getAttribLocation(pr, 'a'), 2, gl.FLOAT, false, 0, 0);
-  loc = Object.fromEntries(['uRes', 'uTime', 'uRoll', 'uProg', 'uFog', 'uAlarm', 'uSway', 'uT'].map(n => [n, gl.getUniformLocation(pr, n)]));
+  loc = Object.fromEntries(['uRes', 'uTime', 'uRoll', 'uProg', 'uFog', 'uAlarm', 'uSway', 'uFlow', 'uD', 'uLand', 'uI', 'uA', 'uT'].map(n => [n, gl.getUniformLocation(pr, n)]));
 }
 function draw(ms) {
   queued = false;
@@ -271,7 +300,7 @@ function draw(ms) {
   if (!still) { slow = slow * .9 + (ms - prev > 45 ? 1 : 0) * .1; if (slow > .6 && scale > .45) { scale *= .82; slow = 0; } } // 느린 폰에서는 해상도를 낮춘다
   prev = ms;
   const k = still ? 1 : 1 - Math.exp(-dt * 1.7);
-  for (const n in want) cur[n] += (want[n] - cur[n]) * k;
+  if (still) { want.prog = want.land ? 1 : stage / runway * CRUISE.final; reset(); } else cruise(dt, k);
   shown = shown.filter(a => a.on > .02 || a.live);
   for (const a of shown) { a.z += (a.to - a.z) * k; a.on += ((a.live ? 1 : 0) - a.on) * k; }
   if (still) settle(flight); else stepFlight(flight, dt);
@@ -281,7 +310,9 @@ function draw(ms) {
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   gl.viewport(0, 0, w, h);
   gl.uniform2f(loc.uRes, w, h); gl.uniform1f(loc.uTime, still ? 12 : ms / 1000 % 3600); gl.uniform1f(loc.uRoll, flight.roll.x); gl.uniform3f(loc.uSway, flight.yaw.x, flight.pitch.x, flight.heave.x); gl.uniform1f(loc.uProg, cur.prog); gl.uniform1f(loc.uFog, cur.fog); gl.uniform1f(loc.uAlarm, cur.alarm);
-  const t = new Float32Array(32); shown.slice(0, 8).forEach((a, i) => t.set([a.x * a.z, a.y * a.z, a.z, a.on], i * 4));
+  gl.uniform1f(loc.uFlow, flow); gl.uniform1f(loc.uD, distance()); gl.uniform1f(loc.uLand, cur.land);
+  gl.uniform4fv(loc.uI, new Float32Array(place.flatMap(p => [p.x, p.z, p.r, p.h]))); gl.uniform1fv(loc.uA, new Float32Array(place.map(p => p.a)));
+  const t = new Float32Array(32); shown.slice(0, 8).forEach((a, i) => { const w = still ? 0 : ms / 1000, x = a.x + Math.sin(w * .31 + a.id) * .012, y = a.y + Math.sin(w * .47 + a.id * 2.3) * .007, z = a.z * (1 + Math.sin(w * .19 + a.id * 1.7) * .05); t.set([x * z, y * z, z, a.on], i * 4); });
   gl.uniform4fv(loc.uT, t); gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 function plan() { if (!queued) { queued = true; requestAnimationFrame(draw); } }
@@ -292,8 +323,9 @@ if (gl) {
   document.addEventListener('visibilitychange', plan); addEventListener('resize', plan);
 }
 // 게임 상태를 풍경의 목표값으로 옮긴다
-export function setSky({ pos = 0, tilt = 0, planes = [], fog = 1, alarm = 0, runway = 6, gears = 0, flaps = 0, landed = false, live = false }) {
-  Object.assign(want, { prog: pos / runway, fog, alarm });
+export function setSky({ pos = 0, tilt = 0, planes = [], fog = 1, alarm = 0, runway: goal = 6, gears = 0, flaps = 0, landed = false, live = false }) {
+  if (pos !== stage) { const back = pos < stage; stage = pos; since = 0; if (back) { want.prog = pos / goal * CRUISE.final; want.land = 0; reset(); } }
+  runway = goal; Object.assign(want, { fog, alarm, land: landed ? 1 : 0 });
   flight.target = -tilt * FLIGHT.tilt;
   flight.calm = landed ? FLIGHT.ground : Math.abs(tilt) === CONFIG.tiltCrash - 1 ? FLIGHT.danger : 1;
   if (live && was) { // 방금 달라진 일에 맞춰 기체가 출렁인다
