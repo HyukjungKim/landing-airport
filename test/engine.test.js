@@ -184,3 +184,10 @@ test('비행 요약: 비킨 비행기, 내린 커피, 가장 기운 때를 사�
   assert.deepEqual(s.tally, { cleared: [1, 0], coffee: [0, 1], lean: 2 });
   delete s.tally; act(s, 0, { die: 2, slot: 'coffee' }); // 기록이 없던 때 시작한 게임도 이어진다
 });
+test('엔진 미리보기는 길을 막은 비행기와 활주로를 지나칠 위험을 알려 준다', () => {
+  const s = o => ({ ...newGame({ layout: [0, 1, 0, 0, 0, 0, 0] }), phase: 'place', dice: [[6, 6, 6, 6].map((v, id) => ({ id, v })), [null, null, null, null]], ...o });
+  const text = x => preview(x, 0, { die: 0, slot: 'engine' }).text;
+  assert.match(text(s({})), /1~2면 1칸, 3~6이면 2칸 가다 부딪힘/);
+  assert.match(text(s({ pos: 6, planes: [0, 0, 0, 0, 0, 0, 0] })), /1칸 가서 지나침/);
+  assert.doesNotMatch(text(s({ planes: [0, 0, 0, 0, 0, 0, 0] })), /부딪|지나/);
+});

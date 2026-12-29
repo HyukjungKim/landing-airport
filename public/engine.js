@@ -225,7 +225,10 @@ function look(s, seat, action) {
     if (!safe.length) return { text, bad: true, next };
   } else if (kind === 'engine' && s.slots.engine[1 - seat] === null) {
     if (s.round === roundsOf(s)) text = `엔진 합이 제동력 이하여야 해요. 지금 제동력은 ${brakePower(s)}이에요.`;
-    else text = `${mate} ` + [0, 1, 2].map(m => [span(SIX.filter(u => moveFor(s, u + v) === m)), m]).filter(x => x[0]).map(([r, m]) => `${after(r, '이면', '면')} ${m}칸`).join(', ') + '.';
+    else text = `${mate} ` + [0, 1, 2].map(m => [span(SIX.filter(u => moveFor(s, u + v) === m)), m]).filter(x => x[0]).map(([r, m]) => {
+      const end = [0, 1].slice(0, m).map(i => s.planes[s.pos + i] ? doubt ? ' 가다 부딪힐 수도' : ' 가다 부딪힘' : s.pos + i >= runwayOf(s) ? ' 가서 지나침' : '').find(Boolean) || ''; // 길이 막혀 있으면 미리 알린다
+      return `${after(r, '이면', '면')} ${m}칸${end}`;
+    }).join(', ') + '.';
   }
   // 마지막 라운드에는 이 수로 착륙이 불가능해지는지 미리 알려 준다
   if (!bad && s.round === roundsOf(s)) {
