@@ -45,6 +45,8 @@ export function newGame({ airport = 'cat', layout, rng = Math.random } = {}) {
   });
 }
 
+// 숫자 뒤에 붙는 말. 1, 3, 6, 7, 8, 0은 받침이 있다: 3을, 4를
+export const after = (n, yes, no) => `${n}${/[013678]$/.test(n) ? yes : no}`;
 export const firstSeat = round => (round - 1) % 2;
 export const limits = s => ({ low: C.engine.low + s.gears.filter(Boolean).length, high: C.engine.high + s.flaps.length });
 export const brakePower = s => s.brakes.length ? C.brakes[s.brakes.length - 1] : 0;
@@ -118,7 +120,7 @@ export function act(state, seat, action) {
     if (pair[1 - seat] !== null) (kind === 'axis' ? lean : thrust)(s, notes);
   } else if (kind === 'gear') { s.gears[+slot[4]] = v; notes.push(`엔진 합 ${limits(s).low}까지 제자리예요.`); }
   else if (kind === 'flap') { s.flaps.push(v); notes.push(`엔진 합 ${limits(s).high}까지 1칸만 가요.`); }
-  else if (kind === 'brake') { s.brakes.push(v); notes.push(`제동력이 ${v}가 됐어요.`); }
+  else if (kind === 'brake') { s.brakes.push(v); notes.push(`제동력이 ${after(v, '이', '가')} 됐어요.`); }
   else if (kind === 'radio') {
     s.slots.radio[seat][+slot[5]] = v;
     const cell = radioCell(s, v);
@@ -145,7 +147,7 @@ function lean(s, notes) {
 
 function thrust(s, notes) {
   const total = sum(s.slots.engine);
-  if (s.round === roundsOf(s)) return notes.push(`엔진 합은 ${total}이에요. 제동력이 ${total} 이상이어야 멈춰요.`);
+  if (s.round === roundsOf(s)) return notes.push(total <= brakePower(s) ? `엔진 합 ${total}, 제동력 ${after(brakePower(s), '으로', '로')} 멈출 수 있어요.` : `엔진 합 ${total}. 제동력이 ${total} 이상이어야 멈춰요.`);
   const move = moveFor(s, total);
   for (let i = 0; i < move; i++) {
     if (s.planes[s.pos]) return fail(s, 'collision', '앞을 막은 비행기를 비키게 하지 않고 나아가다 부딪혔어요.');
@@ -180,7 +182,7 @@ function land(s) {
     ['level', c.tilt !== 0, `비행기가 ${c.tilt < 0 ? '왼쪽' : '오른쪽'}으로 기운 채 땅에 닿았어요.`],
     ['gears', c.gears > 0, `바퀴 ${c.gears}개를 내리지 못한 채 땅에 닿았어요.`],
     ['flaps', c.flaps > 0, `날개 ${c.flaps}개를 펴지 못한 채 땅에 닿았어요.`],
-    ['brake', !c.brake, `엔진 합 ${c.total}을 제동력 ${brakePower(s)}으로는 멈출 수 없었어요.`],
+    ['brake', !c.brake, `엔진 합 ${after(c.total, '을', '를')} 제동력 ${after(brakePower(s), '으로는', '로는')} 멈출 수 없었어요.`],
   ].find(w => w[1]);
   if (why) return fail(s, why[0], why[2]);
   s.phase = 'over'; s.result = { win: true, code: 'landed', text: '안개를 뚫고 사뿐히 내려앉았어요.' };
@@ -213,11 +215,17 @@ export function preview(s, seat, action) {
   else if (kind === 'brake') text = `마지막 라운드에 엔진 합 ${v}까지 멈출 수 있어요.`;
   else if (kind === 'axis' && s.slots.axis[1 - seat] === null) {
     const safe = SIX.filter(u => Math.abs(s.tilt + windOf(s) + (seat ? v - u : u - v)) < C.tiltCrash), flat = SIX.find(u => s.tilt + windOf(s) + (seat ? v - u : u - v) === 0);
-    text = safe.length ? `${mate} ${span(safe)}을 놓으면 버텨요.${flat ? ` ${flat}이면 수평이에요.` : ''}` : `${mate} 무엇을 놓아도 추락해요.`;
+    text = safe.length ? `${mate} ${after(span(safe), '을', '를')} 놓으면 버텨요.${flat ? ` ${after(flat, '이면', '면')} 수평이에요.` : ''}` : `${mate} 무엇을 놓아도 추락해요.`;
     if (!safe.length) return { text, bad: true, next };
   } else if (kind === 'engine' && s.slots.engine[1 - seat] === null) {
     if (s.round === roundsOf(s)) text = `엔진 합이 제동력 이하여야 해요. 지금 제동력은 ${brakePower(s)}이에요.`;
-    else text = `${mate} ` + [0, 1, 2].map(m => [span(SIX.filter(u => moveFor(s, u + v) === m)), m]).filter(x => x[0]).map(([r, m]) => `${r}이면 ${m}칸`).join(', ') + '.';
+    else text = `${mate} ` + [0, 1, 2].map(m => [span(SIX.filter(u => moveFor(s, u + v) === m)), m]).filter(x => x[0]).map(([r, m]) => `${after(r, '이면', '면')} ${m}칸`).join(', ') + '.';
+  }
+  // 마지막 라운드에는 이 수로 착륙이 불가능해지는지 미리 알려 준다
+  if (!bad && s.round === roundsOf(s)) {
+    const most = Math.max(...C.brakes), [a, b] = next.slots.engine, least = (a ?? 1) + (b ?? 1), tilted = !next.slots.axis.includes(null) && next.tilt;
+    if (kind === 'engine' && least > most) return { text: `엔진 합이 ${least}${next.slots.engine.includes(null) ? ' 이상이 돼요' : '이 돼요'}. 제동력은 ${most}까지라 멈출 수 없어요.`, bad: true, next };
+    if (kind === 'axis' && tilted) return { text: `${next.last.notes[0]} 기운 채로는 착륙할 수 없어요.`, bad: true, next };
   }
   const lost = next.phase === 'place' && next.dice[seat].length < owed(next, seat);
   if (!bad && lost) return { text: '이렇게 놓으면 필수 칸을 다 채울 수 없어요.', bad: true, next };

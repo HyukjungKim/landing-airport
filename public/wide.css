@@ -39,10 +39,10 @@
   .home h1 { font-size: clamp(36px, 3.2vw, 52px); }
 
   .game { --side: clamp(370px, 31vw, 560px); --panel: clamp(304px, 41dvh, 460px); min-height: 500px;
-    grid-template: auto minmax(0, 1fr) auto auto minmax(0, var(--rest)) / minmax(0, 1fr) var(--side); --navh: clamp(50px, 7dvh, 84px); --rest: calc(var(--panel) - var(--navh) - 34px); }
+    grid-template: auto minmax(0, 1fr) var(--navh) 34px minmax(0, var(--rest)) / minmax(0, 1fr) var(--side); --navh: clamp(50px, 7dvh, 84px); --rest: calc(var(--panel) - var(--navh) - 34px); }
   .bar, .game .glass { grid-column: 1 / -1; } .game .glass { box-shadow: 0 2px 0 #05080a; }
   .deck { grid-column: 1; grid-row: 3 / 6; } .nav, .news, .tray { grid-column: 2; border-left: 1px solid #05080a; }
-  .nav { grid-row: 3; border-top: 0; } .news { grid-row: 4; } .tray { grid-row: 5; }
+  .nav { grid-row: 3; border-top: 0; } .news { grid-row: 4; } .tray { grid-row: 5; } .nav, .news { height: auto; min-height: 0; } .deck { min-height: 0; }
   .nav svg { height: var(--navh); }
   .lamps { left: 50%; right: auto; width: min(760px, 70%); transform: translateX(-50%); } .lamps:has(:nth-child(5)) { left: 50%; right: auto; width: min(900px, 80%); }
 
@@ -68,7 +68,7 @@
   .hand .d { width: 50px; height: 50px; } .step button { width: 44px; height: 44px; } .step { font-size: 13px; }
   .who { font-size: 14px; min-height: 22px; } .who .die { width: 19px; height: 19px; } .todo { font-size: 14px; }
   .say, .tip, .coach { font-size: 14.5px; line-height: 1.35; } .coach { min-height: 0; padding: 5px 11px; } .brief { gap: 2px; } .brief h2 { font-size: 18px; }
-  .tray { gap: 5px; padding: 7px 16px 9px; } .tray .btn { min-height: 42px; padding-block: 3px; font-size: 16px; } .news { font-size: 14px; height: 27px; line-height: 21px; }
+  .tray { gap: 5px; padding: 7px 16px 9px; } .tray .btn { min-height: 42px; padding-block: 3px; font-size: 16px; } .news { font-size: 14px; line-height: 28px; }
   .home .body { align-content: start; } .home .btn, .enter input { min-height: 46px; }
 }
 @media (min-width: 900px) and (max-width: 1150px) and (orientation: landscape) { .group h3 { font-size: 12px; } .group h3 button { gap: 2px; } .group h3 i { font-size: 10px; width: 13px; line-height: 12px; } .line.gearbox { grid-template-columns: 3fr 1.2fr 2.3fr; } .k-radio, .k-gear { font-size: 14px; border-width: 2px; } .k-radio, .k-gear { aspect-ratio: auto; align-self: stretch; } .slots { gap: 4px; } }

@@ -24,9 +24,28 @@ test('미리보기는 커피와 무전의 쓸모를 말한다', () => {
   assert.match(preview(s, 0, { die: 0, slot: 'radio0' }).text, /비켜요/);
 });
 test('천재지변: 무엇이 달라지고 어떻게 버티는지 알려 준다', () => {
-  assert.match(alertOf(g({ event: { wind: -2 } })), /왼쪽으로 2칸/);
-  assert.match(first({ event: { wind: -2 } }), /솜사탕이 2 더 큰/);
-  assert.match(first({ tilt: 1, event: { wind: -1 } }), /같으면 수평/);
+  assert.match(alertOf(g({ event: { wind: -2 } })), /왼쪽으로 강풍 2칸! .*솜사탕이 2 더 큰/);
+  assert.match(first({ phase: 'place', event: { wind: -2 } }), /솜사탕이 2 더 큰/);
+  assert.match(first({ phase: 'place', tilt: 1, event: { wind: -1 } }), /같으면 수평/);
   assert.match(alertOf(g({ event: { bolt: 'radio' } })), /무전 칸이 고장/);
   assert.equal(alertOf(g({})), null);
+});
+
+test('바람이 불어도 작전 회의에서 가장 급한 일이 밀려나지 않는다', () => {
+  const event = { wind: 1 };
+  assert.match(first({ event, planes: [1, 0, 0, 0, 0, 0, 0] }), /바로 앞에 비행기/);
+  assert.match(first({ event, round: 7, pos: 6, brakes: [2, 4, 6] }), /6 이하/);
+});
+test('나에게는 "내가"라고 말하고, 짝이 놓았으면 필요한 눈을 바로 말한다', () => {
+  const s = g({ phase: 'place', event: { wind: -1 } });
+  assert.match(advice(s, 1)[0], /내가 1 더 큰/); assert.match(advice(s, 0)[0], /솜사탕이 1 더 큰/);
+  s.slots.axis = [3, null]; assert.match(advice(s, 1)[0], /4를 놓으면 수평/);
+  s.slots.axis = [6, null]; assert.match(advice(s, 1)[0], /가장 큰/);
+});
+test('마지막 라운드에 착륙이 불가능해지는 수는 경고한다', () => {
+  const s = (o, slots) => { const x = { ...g({ round: 7, pos: 6, brakes: [2, 4, 6], ...o }), phase: 'place', dice: [[6, 4, 1].map((v, id) => ({ id, v })), [null, null]] }; Object.assign(x.slots, slots); return x; };
+  assert.ok(preview(s({}, { engine: [null, 2], axis: [3, 3] }), 0, { die: 0, slot: 'engine' }).bad);
+  assert.ok(preview(s({}, { axis: [3, 3] }), 0, { die: 0, slot: 'engine' }).bad); // 6을 놓으면 합이 7 이상
+  assert.ok(!preview(s({}, { engine: [null, 2], axis: [3, 3] }), 0, { die: 1, slot: 'engine' }).bad);
+  assert.ok(preview(s({}, { axis: [null, 3], engine: [1, 1] }), 0, { die: 1, slot: 'axis' }).bad);
 });

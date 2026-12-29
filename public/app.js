@@ -17,7 +17,7 @@ const toast = t => { const el = $('#toast'); el.textContent = t; el.classList.ad
 let net = null; // { code, token, ws, msg, up }
 let lesson = null; // 연습 라운드
 let sel = null; // { die, delta, slot }
-let overSeen = false, lastOmen = 0;
+let myTurn = false, overSeen = false, lastOmen = 0;
 let quiet = store(localStorage, 'quiet') === true; mute(quiet);
 const WINDOW = `<div class="glass"></div>`;
 const now = () => lesson ? { game: lesson.game, seat: 0, here: [true, true] } : net?.msg;
@@ -99,7 +99,7 @@ function lobby({ seat, here, joined, code, airport: id }) {
     <div><div class="code">${code}</div><p class="small">짝에게 이 번호나 초대 링크를 보내 주세요.</p></div>
     <button class="btn ${full ? 'quiet' : ''}" data-do="share">초대 링크 보내기</button>
     <button class="btn" data-do="start" ${full ? '' : 'disabled'}>${full ? '출발하기' : '짝을 기다리고 있어요'}</button>
-    <div class="seats">${PEOPLE.map((p, i) => `<div class="seat ${i === seat ? 'me' : ''} ${here[i] ? '' : 'away'}">${badge(i)}<b>${p.name}</b><span class="small">${p.role}, ${i === seat ? '나' : here[i] ? '짝' : joined[i] ? '연결 끊김' : '기다리는 중'}</span></div>`).join('')}</div>
+    <div class="seats">${PEOPLE.map((p, i) => `<div class="seat ${i === seat ? 'me' : ''} ${here[i] ? '' : 'away'}">${badge(i)}<b>${p.name}</b><span class="small">${p.role}, ${i === seat ? '나' : here[i] ? '짝' : joined[i] ? '연결 끊김' : '대기 중'}</span></div>`).join('')}</div>
     ${ports(id)}
     <button class="btn quiet" data-do="swap">${PEOPLE[1 - seat].role}으로 역할 바꾸기</button>
     <div class="row"><button class="link" data-do="help">규칙 보기</button><button class="link" data-do="leave">나가기</button></div>
@@ -155,22 +155,22 @@ function cockpit({ game: s, seat }, legal) {
 }
 
 const PLACE = { axis: '기울기', engine: '엔진', gear: '바퀴', flap: '날개', brake: '브레이크', radio: '무전', coffee: '커피', drop: '바닥' };
-const said = l => `${PEOPLE[l.seat].sub} ${PLACE[l.slot.replace(/\d$/, '')]}에 ${l.v}. ${l.notes.join(' ')}`;
+const said = (l, seat) => `${l.seat === seat ? '내가' : PEOPLE[l.seat].sub} ${PLACE[l.slot.replace(/\d$/, '')]}에 ${l.v}. ${l.notes.join(' ')}`;
 function todo(s) {
   const c = checklist(s), item = (ok, t) => `<span class="${ok ? 'ok' : ''}">${ok ? '✓ ' : ''}${t}</span>`;
-  return `<div class="todo">${item(s.pos === runwayOf(s), s.pos === runwayOf(s) ? '활주로 도착' : `활주로까지 ${runwayOf(s) - s.pos}칸`)}${item(!c.planes, `비행기 ${c.planes}대`)}${item(!c.gears, `바퀴 ${c.gears}개 남음`)}${item(!c.flaps, `날개 ${c.flaps}개 남음`)}${item(!c.tilt, c.tilt ? `기울기 ${Math.abs(c.tilt)}칸` : '수평')}</div>`;
+  return `<div class="todo">${item(s.pos === runwayOf(s), s.pos === runwayOf(s) ? '활주로 도착' : `활주로까지 ${runwayOf(s) - s.pos}칸`)}${item(!c.planes, c.planes ? `비행기 ${c.planes}대` : '비행기 없음')}${item(!c.gears, c.gears ? `바퀴 ${c.gears}개 남음` : '바퀴 완료')}${item(!c.flaps, c.flaps ? `날개 ${c.flaps}개 남음` : '날개 완료')}${item(!c.tilt, c.tilt ? `기울기 ${Math.abs(c.tilt)}칸` : '수평')}${item(brakePower(s) === Math.max(...C.brakes), `제동력 ${brakePower(s)}`)}</div>`;
 }
 function tray({ game: s, seat, here }, look) {
   const mate = 1 - seat, wait = !here[mate], step = lessonStep(), el = $('.tray');
   if (s.phase === 'brief') {
     const mine = s.ready[seat];
-    const tips = step ? [step.why, step.todo] : [alertOf(s), ...advice(s)].filter(Boolean).slice(0, 2);
-    el.innerHTML = `<div class="brief"><h2>${step ? step.title : `${s.round}라운드 작전 회의`}</h2>${tips.map((t, i) => `<p class="tip ${!i && !step && alertOf(s) ? 'storm' : ''}">${t}</p>`).join('')}${step ? '' : todo(s)}</div>
-      <button class="btn ${mine ? 'quiet' : ''}" data-do="ready">${step ? '주사위 굴리기' : mine ? '준비 취소' : '준비 완료'}</button>${step ? '' : `<p class="small">${s.ready[mate] ? `${PEOPLE[mate].name}: 준비 완료` : `${PEOPLE[mate].name}: ${wait ? '연결 끊김' : '생각하는 중'}`}. ${PEOPLE[(s.round - 1) % 2].sub} 먼저 놓아요.</p>`}`;
+    const tips = step ? [step.why, step.todo] : [alertOf(s, seat), ...advice(s, seat)].filter(Boolean).slice(0, 2);
+    el.innerHTML = `<div class="brief"><h2>${step ? step.title : `${s.round}라운드 작전 회의`}</h2>${tips.map((t, i) => `<p class="tip ${!i && !step && alertOf(s, seat) ? 'storm' : ''}">${t}</p>`).join('')}${step ? '' : todo(s)}</div>
+      <button class="btn ${mine ? 'quiet' : ''}" data-do="ready">${step ? '주사위 굴리기' : mine ? '준비 취소' : '준비 완료'}</button>${step ? '' : `<p class="small">${s.ready[mate] ? `${PEOPLE[mate].name}: 준비 완료` : `${PEOPLE[mate].name}: ${wait ? '연결 끊김' : '생각하는 중'}`}. ${(s.round - 1) % 2 === seat ? '내가' : PEOPLE[mate].sub} 먼저 놓아요.</p>`}`;
     return;
   }
   const turn = s.phase === 'place' && s.turn === seat, d = sel && s.dice[seat].find(x => x.id === sel.die);
-  const say = step ? '' : !turn ? `${PEOPLE[mate].sub} 놓을 차례예요.` : !sel ? `내 차례예요. ${advice(s)[0] || '주사위를 하나 고르세요.'}` : look ? look.text : canDrop(s, seat) ? '놓을 수 있는 칸이 없어요. 하나를 내려놓아 주세요.' : slotsFor(s, seat, sel.v).length ? '밝은 칸을 눌러 보세요. 놓으면 어떻게 되는지 알려 줘요.' : '이 눈으로 놓을 칸이 없어요.';
+  const say = step || s.phase === 'over' ? '' : !turn ? `${PEOPLE[mate].sub} 놓을 차례예요.` : !sel ? `<span><b>내 차례!</b> ${advice(s, seat)[0] || '주사위를 하나 고르세요.'}</span>` : look ? look.text : canDrop(s, seat) ? '놓을 수 있는 칸이 없어요. 하나를 내려놓아 주세요.' : slotsFor(s, seat, sel.v).length ? '밝은 칸을 눌러 보세요. 놓으면 어떻게 되는지 알려 줘요.' : '이 눈으로 놓을 칸이 없어요.';
   const next = step && turn ? guideFor(step, d, look) : {};
   el.innerHTML = `<div class="who" ${step ? 'hidden' : ''}><span class="theirs">${badge(mate)}${PEOPLE[mate].name} ${s.dice[mate].map(() => die(0)).join('') || '다 놓음'}</span><span class="hush">${step ? '연습 라운드' : '쉿, 대화 금지'}</span></div>
     <div class="hand">${s.dice[seat].map(x => `<button class="d ${sel?.die === x.id ? 'on' : ''} ${next.die === x.id ? 'pulse' : ''}" data-die="${x.id}" ${turn ? '' : 'disabled'} aria-label="주사위 ${x.v}" aria-pressed="${sel?.die === x.id}">${die(x.id === sel?.die ? sel.v : x.v, 't' + seat)}</button>`).join('') || '<span class="small">내 주사위를 모두 놓았어요.</span>'}
@@ -194,7 +194,7 @@ function render() {
   const focus = key && (key.do ? `[data-do="${key.do}"]` : key.die ? `[data-die="${key.die}"]` : key.slot ? `[data-slot="${key.slot}"]` : key.step ? `[data-step="${key.step}"]` : null);
   if (!net && !lesson) home();
   else if (!m) app.innerHTML = `<main class="home">${WINDOW}<div class="body"><h1>${net.code}번 방으로 가는 중</h1><button class="link" data-do="leave">첫 화면으로</button></div></main>`;
-  else if (!m.game) { lobby(m); if (!net.up) toast('다시 연결하는 중이에요'); }
+  else if (!m.game) { if (overSeen) { overSeen = false; sheet.hidden = true; } lobby(m); if (!net.up) toast('다시 연결하는 중이에요'); }
   else {
     frame(); awake();
     const s = m.game, mine = s.phase === 'place' && s.turn === m.seat, d = sel && s.dice[m.seat].find(x => x.id === sel.die);
@@ -213,11 +213,16 @@ function render() {
     setSky({ pos: s.pos, tilt: s.tilt, planes: s.planes, runway: runwayOf(s), place: airport(s.airport).scene, fog: airport(s.airport).fog * (s.result?.win ? .25 : 1), alarm: lost ? 1 : 0, gears: C.gears.length - c.gears, flaps: s.flaps.length, landed: !!s.result?.win, live: true, seat: m.seat, wind: windOf(s), strike: brokenOf(s) || seen ? s.round : 0 });
     const news = $('.news'), down = net && !net.up, gone = net && !m.here[1 - m.seat];
     news.className = 'news' + (down || gone ? ' alert' : '');
-    const text = down ? '연결이 끊겨 다시 연결하는 중이에요.' : gone ? `${PEOPLE[1 - m.seat].of} 연결이 끊겼어요. 돌아오면 이어서 해요.` : s.last ? said(s.last) : s.phase === 'brief' ? airportName(s.airport) + '에 접근 중' : '주사위를 굴렸어요.';
+    const text = down ? '연결이 끊겨 다시 연결하는 중이에요.' : gone ? `${PEOPLE[1 - m.seat].of} 연결이 끊겼어요. 돌아오면 이어서 해요.` : s.last ? said(s.last, m.seat) : s.phase === 'brief' ? airportName(s.airport) + '에 접근 중' : '주사위를 굴렸어요.';
     if (news.textContent !== text) news.textContent = text;
     cockpit(m, legal); tray(m, look);
     if (s.phase !== 'over') { if (overSeen) { overSeen = false; sheet.hidden = true; } }
     else if (!overSeen) { overSeen = true; setTimeout(() => now()?.game?.phase === 'over' && ending(now().game), 1100); }
+  }
+  { // 내 차례가 되면 탭 제목과 짧은 진동으로도 알린다
+    const turn = !!m?.game && !lesson && m.game.phase === 'place' && m.game.turn === m.seat;
+    if (turn && !myTurn && navigator.userActivation?.hasBeenActive) try { navigator.vibrate?.(40); } catch { /* 지원하지 않는 기기 */ }
+    myTurn = turn; document.title = turn ? '내 차례! 안개 속 활주로' : '안개 속 활주로'; $('.tray')?.classList.toggle('turn', turn);
   }
   if (!m?.game) setSky({ pos: 4.9, planes: [0, 0, 0, 0, 0, 1], fog: .75, place: airport(m ? m.airport : port).scene });
   mountSky($('.glass'));
@@ -316,8 +321,12 @@ document.addEventListener('click', e => {
     port = b.dataset.port; store(localStorage, 'port', port); return render();
   }
   const why = e.target.closest('[data-why]');
-  if (why && !b?.dataset.slot) return toast(WHY[why.dataset.why]);
+  if (why && !b?.dataset.slot) {
+    const g = why.closest('.group'), mates = now()?.game && !b && g && (g.classList.contains('c0') ? 0 : g.classList.contains('c1') ? 1 : now().seat) !== now().seat;
+    return toast((mates ? '여기는 짝의 칸이에요. ' : '') + WHY[why.dataset.why]);
+  }
   if (!b || b.disabled) return;
+  if (b.dataset.die || b.dataset.slot || b.dataset.do === 'confirm') $('#toast').classList.remove('on'); // 다음 행동을 하면 안내가 창을 가리지 않는다
   if (b.dataset.do) return DO[b.dataset.do](b);
   if (b.dataset.die) { const id = +b.dataset.die; sel = sel?.die === id ? null : { die: id, delta: 0, slot: null }; }
   else if (b.dataset.step) sel.delta += +b.dataset.step;

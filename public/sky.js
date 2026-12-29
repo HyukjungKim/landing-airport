@@ -365,7 +365,7 @@ void main(){
   gl_FragColor=vec4(col,1.);
 }`;
 const canvas = document.createElement('canvas');
-canvas.className = 'sky'; canvas.setAttribute('aria-hidden', 'true');
+canvas.className = 'sky'; canvas.style.opacity = 0; canvas.setAttribute('aria-hidden', 'true');
 const gl = canvas.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'low-power' });
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const flight = newFlight();
@@ -402,11 +402,23 @@ function cruise(dt, k) {
     Object.assign(p, { z: far, x: x + (side ? Math.sign(x) * Math.random() * 14 : (Math.random() - .5) * 6), wait: 1 + Math.random() * 5 });
   }
 }
+// 셰이더 준비는 오래 걸릴 수 있다. 화면을 먼저 띄우고, 다 될 때까지 기다리는 동안에도 버튼은 눌린다
 function setup() {
-  const make = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s)); return s; };
-  const pr = gl.createProgram();
-  gl.attachShader(pr, make(gl.VERTEX_SHADER, 'attribute vec2 a; void main(){ gl_Position=vec4(a,0.,1.); }')); gl.attachShader(pr, make(gl.FRAGMENT_SHADER, FRAG));
-  gl.linkProgram(pr); gl.useProgram(pr);
+  const make = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+  const pr = gl.createProgram(), later = gl.getExtension('KHR_parallel_shader_compile'), parts = [];
+  parts.push(make(gl.VERTEX_SHADER, 'attribute vec2 a; void main(){ gl_Position=vec4(a,0.,1.); }'), make(gl.FRAGMENT_SHADER, FRAG));
+  for (const s of parts) gl.attachShader(pr, s);
+  gl.linkProgram(pr);
+  const check = () => {
+    if (gl.isContextLost()) return;
+    if (later && !gl.getProgramParameter(pr, later.COMPLETION_STATUS_KHR)) return setTimeout(check, 50);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return console.warn(parts.map(s => gl.getShaderInfoLog(s)).join('\n') || gl.getProgramInfoLog(pr));
+    arrange(pr); plan();
+  };
+  check();
+}
+function arrange(pr) {
+  gl.useProgram(pr);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.bindAttribLocation(pr, 0, 'a'); gl.vertexAttribPointer(gl.getAttribLocation(pr, 'a'), 2, gl.FLOAT, false, 0, 0);
   loc = Object.fromEntries(['uRes', 'uTime', 'uRoll', 'uProg', 'uFog', 'uAlarm', 'uSway', 'uFlow', 'uD', 'uLand', 'uI', 'uA', 'uT', 'uPlace', 'uWind', 'uFlash', 'uGust', 'uBolt', 'uShade', 'uSide'].map(n => [n, gl.getUniformLocation(pr, n)]));
@@ -424,7 +436,8 @@ function draw(ms) {
   shown = shown.filter(a => a.on > .02 || a.live);
   for (const a of shown) { a.z += (a.to - a.z) * k; a.on += ((a.live ? 1 : 0) - a.on) * k; }
   if (still) settle(flight); else stepFlight(flight, dt);
-  onSway(flight.roll.x / FLIGHT.tilt); // 자세계도 창밖과 함께 움직인다
+  onSway((flight.target + (flight.roll.x - flight.target) * .3) / FLIGHT.tilt); // 흔들림은 조금만 보여야 '수평'과 헷갈리지 않는다.
+  // // 자세계도 창밖과 함께 움직인다
   if (!loc) return;
   const r = canvas.getBoundingClientRect(), q = Math.min(devicePixelRatio || 1, 2, Math.sqrt((r.width > 480 ? 900000 : 320000) / (r.width * r.height || 1))) * scale, w = Math.max(2, Math.round(r.width * q)), h = Math.max(2, Math.round(r.height * q));
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -448,13 +461,13 @@ function draw(ms) {
   } gl.uniform1f(loc.uFlow, flow); gl.uniform1f(loc.uD, distance()); gl.uniform1f(loc.uLand, cur.land);
   gl.uniform4fv(loc.uI, new Float32Array(place.flatMap(p => [p.x, p.z, p.r, p.h]))); gl.uniform1fv(loc.uA, new Float32Array(place.map(p => p.a)));
   const t = new Float32Array(40); shown.sort((a, b) => a.to - b.to).slice(0, 10).forEach((a, i) => { const w = still ? 0 : ms / 1000, x = a.x + Math.sin(w * .31 + a.id) * .012, y = a.y + Math.sin(w * .47 + a.id * 2.3) * .007, z = a.z * (1 + Math.sin(w * .19 + a.id * 1.7) * .05); t.set([x * z, y * z, z, a.on], i * 4); });
-  gl.uniform4fv(loc.uT, t); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.uniform4fv(loc.uT, t); gl.drawArrays(gl.TRIANGLES, 0, 3); canvas.style.opacity = 1;
 }
 function plan() { if (!queued) { queued = true; requestAnimationFrame(draw); } }
 if (gl) {
-  try { setup(); } catch (e) { console.warn(e); }
+  requestAnimationFrame(() => setTimeout(setup)); // 첫 화면이 그려진 다음에
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); loc = null; });
-  canvas.addEventListener('webglcontextrestored', () => { setup(); plan(); });
+  canvas.addEventListener('webglcontextrestored', () => setup);
   document.addEventListener('visibilitychange', plan); addEventListener('resize', plan);
 }
 // 게임 상태를 풍경의 목표값으로 옮긴다
