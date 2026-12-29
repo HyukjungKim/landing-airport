@@ -23,3 +23,19 @@ export const AIRPORTS = [
   { id: 'market', name: '구름시장 공항', level: '보통', open: false, layouts: [] },
   { id: 'lighthouse', name: '한밤중 등대섬', level: '어려움', open: false, layouts: [] },
 ];
+
+// 비행기의 흔들림. 보기에만 영향을 주고 규칙에는 쓰지 않는다. 회전은 라디안, 나머지는 화면 비율.
+export const FLIGHT = {
+  tilt: .13, // 기울기 1칸의 각도
+  // hz: 흔들리는 빠르기, damping: 작을수록 오래 출렁인다 (1이면 출렁임 없음)
+  spring: {
+    roll: { hz: .38, damping: .3 }, pitch: { hz: .5, damping: .32 }, yaw: { hz: .32, damping: .45 }, heave: { hz: .42, damping: .3 },
+  },
+  gust: { slow: .55, fast: 2.6, roll: .02, pitch: .016, yaw: .014, heave: .05 },
+  nudge: {
+    forward: { pitch: -.05, heave: .1 }, gear: { pitch: -.06, heave: -.16, yaw: .02 }, flap: { pitch: .055, heave: .14 },
+    touchdown: { pitch: -.12, heave: -.3, roll: .05 }, crash: { pitch: -.2, heave: -.4, roll: .3, yaw: .12 },
+  },
+  danger: 1.5, // 추락 직전까지 기울었을 때 돌풍이 세지는 배수
+  ground: .12, // 착륙한 뒤 남는 흔들림
+};

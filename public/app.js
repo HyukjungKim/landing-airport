@@ -1,7 +1,7 @@
 import { AIRPORTS, CONFIG as C, PEOPLE } from './config.js';
 import { act, brakePower, canDrop, checklist, limits, newGame, preview, radioCell, ready, slotsFor } from './engine.js';
 import { attitude, badge, cup, die, frameArt, navArt, synoptic } from './art.js';
-import { mountSky, setSky } from './sky.js';
+import { mountSky, setSky, watchSway } from './sky.js';
 
 const $ = (q, el = document) => el.querySelector(q), app = $('#app'), sheet = $('#sheet');
 const store = (box, k, v) => { try { if (v === undefined) return JSON.parse(box.getItem('fog.' + k)); v === null ? box.removeItem('fog.' + k) : box.setItem('fog.' + k, JSON.stringify(v)); } catch { return null; } };
@@ -137,7 +137,6 @@ function cockpit({ game: s, seat }, legal) {
   }).join(''));
 
   const lean = s.tilt ? `${s.tilt < 0 ? '왼쪽' : '오른쪽'} ${Math.abs(s.tilt)}칸` : '수평';
-  $('#horizon').style.transform = `rotate(${-s.tilt * 20}deg)`; $('#bug').style.transform = `rotate(${s.tilt * 20}deg)`;
   $('#adi').setAttribute('aria-label', `자세계. ${lean}`);
   $('.craft').innerHTML = `${synoptic(s)}<b class="${Math.abs(s.tilt) === 2 ? 'warn' : s.tilt ? '' : 'good'}">${lean}</b>`;
   const X = v => (v - 1.500) * 18, last = s.round === C.rounds, brake = brakePower(s), [a, b] = s.slots.engine, total = a !== null && b !== null ? a + b : null;
@@ -189,7 +188,7 @@ function render() {
     $('.nav').innerHTML = navArt(s, sel?.slot?.startsWith('radio') ? radioCell(s, sel.v) : null, C.runway);
     const lost = s.result && !s.result.win, c = checklist(s), lamp = (on, k, t) => `<i class="${on ? k : ''}">${t}</i>`;
     $('.lamps').innerHTML = lamp(s.planes[s.pos] > 0, 'red', '앞 비행기') + lamp(Math.abs(s.tilt) >= 2, 'red', '기울기') + lamp(!c.gears, 'green', '바퀴 완료') + lamp(!c.flaps, 'green', '날개 완료');
-    setSky({ pos: s.pos, tilt: s.tilt, planes: s.planes, runway: C.runway, fog: s.result?.win ? .25 : 1, alarm: lost ? 1 : 0 });
+    setSky({ pos: s.pos, tilt: s.tilt, planes: s.planes, runway: C.runway, fog: s.result?.win ? .25 : 1, alarm: lost ? 1 : 0, gears: C.gears.length - c.gears, flaps: s.flaps.length, landed: !!s.result?.win, live: true });
     const news = $('.news'), down = net && !net.up, gone = net && !m.here[1 - m.seat];
     news.className = 'news' + (down || gone ? ' alert' : '');
     const text = down ? '연결이 끊겨 다시 연결하는 중이에요.' : gone ? `${PEOPLE[1 - m.seat].of} 연결이 끊겼어요. 돌아오면 이어서 해요.` : s.last ? said(s.last) : s.phase === 'brief' ? airportName(s.airport) + '에 접근 중' : '주사위를 굴렸어요.';
@@ -290,6 +289,11 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('submit', guard(async e => { e.preventDefault(); await join($('#code').value.trim()); }));
 addEventListener('keydown', e => { if (e.key === 'Escape' && !sheet.hidden && !sheet.dataset.keep) DO.close(); });
+
+watchSway(roll => { // 오른쪽이 내려가면 음수. 한 칸이 20도
+  const ball = $('#horizon'), bug = $('#bug');
+  if (ball) { ball.style.transform = `rotate(${roll * 20}deg)`; bug.style.transform = `rotate(${-roll * 20}deg)`; }
+});
 
 const room = new URLSearchParams(location.search).get('room'), seatNow = store(sessionStorage, 'seat');
 if (room && seatNow?.code === room) enter(seatNow);

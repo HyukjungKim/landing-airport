@@ -29,6 +29,7 @@ npm run deploy   # Cloudflare Workers에 배포
 | `public/app.js`, `style.css` | 화면 |
 | `public/art.js` | 계기판 그림 (SVG) |
 | `public/sky.js` | 창밖 풍경 (WebGL 셰이더) |
+| `public/flight.js` | 비행기의 흔들림 (돌풍 + spring-damper). 세기는 `config.js`의 `FLIGHT` |
 | `worker.js` | 방 서버 (Durable Object). 2주 동안 쓰지 않은 방은 지움 |
 | `bot/` | 자동 플레이 봇, 깰 수 없는 배치 검사, 보고서 |
 

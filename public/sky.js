@@ -1,8 +1,11 @@
 // 조종석 창밖 풍경. WebGL 셰이더 하나로 그린다.
 // 바다: Gerstner 방향파 + Fresnel 반사 + 달빛 specular. 안개: domain-warped fBm + 거리 감쇠. 불빛: bloom 흉내.
+import { CONFIG, FLIGHT } from './config.js';
+import { newFlight, nudge, settle, stepFlight } from './flight.js';
+
 const FRAG = `
 precision highp float;
-uniform vec2 uRes; uniform float uTime, uRoll, uProg, uFog, uAlarm; uniform vec4 uT[8];
+uniform vec2 uRes; uniform float uTime, uRoll, uProg, uFog, uAlarm; uniform vec3 uSway; uniform vec4 uT[8];
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y); }
 float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*noise(p); p=mat2(1.6,1.2,-1.2,1.6)*p; a*=.5; } return s; }
@@ -28,9 +31,9 @@ vec2 wave(vec2 p,float fade){ // 네 방향으로 흐르는 파도의 기울기
 void main(){
   vec2 p=(gl_FragCoord.xy*2.-uRes)/uRes.x; // 가로가 -1..1
   float s=sin(uRoll),c=cos(uRoll); p=mat2(c,s,-s,c)*p;
-  p+=vec2(noise(vec2(uTime*.5,1.))-.5,noise(vec2(uTime*.6,5.))-.5)*.014;
+  p+=uSway.xy;
   vec3 rd=normalize(vec3(p.x*.62,p.y*.62-.035,1.));
-  float alt=mix(15.,3.0,uProg), D=mix(330.,16.,pow(uProg,.75)), len=mix(120.,150.,uProg), W=5.2;
+  float alt=mix(15.,3.0,uProg)*(1.+uSway.z), D=mix(330.,16.,pow(uProg,.75)), len=mix(120.,150.,uProg), W=5.2;
   float dens=uFog*mix(.0100,.0016,uProg);
   vec3 col; float t=2000.;
   vec3 lamp=vec3(1.,.72,.36);
@@ -100,7 +103,9 @@ const canvas = document.createElement('canvas');
 canvas.className = 'sky'; canvas.setAttribute('aria-hidden', 'true');
 const gl = canvas.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'low-power' });
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const want = { prog: 0, roll: 0, fog: 1, alarm: 0 }, cur = { ...want };
+const flight = newFlight();
+let onSway = () => {}, was = null;
+const want = { prog: 0, fog: 1, alarm: 0 }, cur = { ...want };
 let loc, traffic = [], shown = [], prev = 0, scale = 1, slow = 0, queued = false;
 
 function setup() {
@@ -110,11 +115,11 @@ function setup() {
   gl.linkProgram(pr); gl.useProgram(pr);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.bindAttribLocation(pr, 0, 'a'); gl.vertexAttribPointer(gl.getAttribLocation(pr, 'a'), 2, gl.FLOAT, false, 0, 0);
-  loc = Object.fromEntries(['uRes', 'uTime', 'uRoll', 'uProg', 'uFog', 'uAlarm', 'uT'].map(n => [n, gl.getUniformLocation(pr, n)]));
+  loc = Object.fromEntries(['uRes', 'uTime', 'uRoll', 'uProg', 'uFog', 'uAlarm', 'uSway', 'uT'].map(n => [n, gl.getUniformLocation(pr, n)]));
 }
 function draw(ms) {
   queued = false;
-  if (!canvas.isConnected || document.hidden || !loc) return;
+  if (!canvas.isConnected || document.hidden) return;
   if (!still) plan();
   const dt = Math.min(.1, (ms - prev) / 1000);
   if (!still && ms - prev < 30) return; // 초당 30장이면 충분하다
@@ -124,10 +129,13 @@ function draw(ms) {
   for (const n in want) cur[n] += (want[n] - cur[n]) * k;
   shown = shown.filter(a => a.on > .02 || a.live);
   for (const a of shown) { a.z += (a.to - a.z) * k; a.on += ((a.live ? 1 : 0) - a.on) * k; }
+  if (still) settle(flight); else stepFlight(flight, dt);
+  onSway(flight.roll.x / FLIGHT.tilt); // 자세계도 창밖과 함께 움직인다
+  if (!loc) return;
   const r = canvas.getBoundingClientRect(), q = Math.min(devicePixelRatio || 1, 1.5) * scale, w = Math.max(2, Math.round(r.width * q)), h = Math.max(2, Math.round(r.height * q));
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   gl.viewport(0, 0, w, h);
-  gl.uniform2f(loc.uRes, w, h); gl.uniform1f(loc.uTime, still ? 12 : ms / 1000 % 3600); gl.uniform1f(loc.uRoll, cur.roll); gl.uniform1f(loc.uProg, cur.prog); gl.uniform1f(loc.uFog, cur.fog); gl.uniform1f(loc.uAlarm, cur.alarm);
+  gl.uniform2f(loc.uRes, w, h); gl.uniform1f(loc.uTime, still ? 12 : ms / 1000 % 3600); gl.uniform1f(loc.uRoll, flight.roll.x); gl.uniform3f(loc.uSway, flight.yaw.x, flight.pitch.x, flight.heave.x); gl.uniform1f(loc.uProg, cur.prog); gl.uniform1f(loc.uFog, cur.fog); gl.uniform1f(loc.uAlarm, cur.alarm);
   const t = new Float32Array(32); shown.slice(0, 8).forEach((a, i) => t.set([a.x * a.z, a.y * a.z, a.z, a.on], i * 4));
   gl.uniform4fv(loc.uT, t); gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
@@ -139,11 +147,22 @@ if (gl) {
   document.addEventListener('visibilitychange', plan); addEventListener('resize', plan);
 }
 // 게임 상태를 풍경의 목표값으로 옮긴다
-export function setSky({ pos = 0, tilt = 0, planes = [], fog = 1, alarm = 0, runway = 6 }) {
-  Object.assign(want, { prog: pos / runway, roll: -tilt * .13, fog, alarm });
+export function setSky({ pos = 0, tilt = 0, planes = [], fog = 1, alarm = 0, runway = 6, gears = 0, flaps = 0, landed = false, live = false }) {
+  Object.assign(want, { prog: pos / runway, fog, alarm });
+  flight.target = -tilt * FLIGHT.tilt;
+  flight.calm = landed ? FLIGHT.ground : Math.abs(tilt) === CONFIG.tiltCrash - 1 ? FLIGHT.danger : 1;
+  if (live && was) { // 방금 달라진 일에 맞춰 기체가 출렁인다
+    if (pos > was.pos) nudge(flight, 'forward');
+    if (gears > was.gears) nudge(flight, 'gear');
+    if (flaps > was.flaps) nudge(flight, 'flap');
+    if (landed && !was.landed) nudge(flight, 'touchdown');
+    if (alarm && !was.alarm) nudge(flight, 'crash');
+  }
+  was = live ? { pos, gears, flaps, landed, alarm } : null;
   const list = planes.flatMap((n, i) => i < pos ? [] : Array.from({ length: n }, (_, j) => ({ id: i * 10 + j, to: 2.4 + (i - pos) * 5, x: [-.24, .27, -.10, .20, -.30, .12, -.18][i] + (j ? .22 * (i % 2 ? -1 : 1) : 0), y: .015 + (i * 7 % 4) * .02 + j * .035 })));
   for (const a of shown) a.live = false;
   for (const a of list) { const o = shown.find(b => b.id === a.id); if (o) Object.assign(o, { to: a.to, live: true }); else shown.push({ ...a, z: a.to, on: 0, live: true }); }
   plan();
 }
+export const watchSway = fn => { onSway = fn; };
 export function mountSky(host) { if (host && canvas.parentNode !== host) host.prepend(canvas); plan(); }
