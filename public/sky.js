@@ -2,7 +2,7 @@
 // 비행기: raymarched SDF + smooth union + rim light. 달: maria(어두운 바다), 크레이터, terminator, limb darkening.
 // 섬: heightfield raymarching + ridged multifractal, 경사에 따른 재질(slope-based material), 해안 포말(shoreline foam).
 // 바다: Gerstner 방향파 + Fresnel 반사 + 달빛 specular. 안개: domain-warped fBm + 거리 감쇠. 불빛: bloom 흉내.
-import { CONFIG, FLIGHT } from './config.js';
+import { CONFIG, FLIGHT, TRAFFIC } from './config.js';
 import { newFlight, nudge, settle, stepFlight } from './flight.js';
 
 const FRAG = `
@@ -210,7 +210,7 @@ void main(){
     float sz=.0000016+px*px*.16; L+=lamp*.45*sz/(dot(e,e)+sz*.4)*exp(-w.z*dens*.55); }
   // 다른 비행기의 항법등: 왼쪽 빨강, 오른쪽 초록, 흰 섬광
   for(int i=0;i<8;i++){ vec4 a=uT[i]; if(a.w<.01) continue; float fi=float(i);
-    const float SP=.62; float fade=a.w,haze=1.-exp(-a.z*.030*uFog),size=(.0000075/(1.+a.z*.10)+px*px*.22);
+    const float SP=${TRAFFIC.wing.toFixed(3)}; float fade=a.w,haze=1.-exp(-a.z*.020*uFog),size=(.0000075/(1.+a.z*.10)+px*px*.22);
     mat3 M=pose(a,fi); vec3 o=M*(-a.xyz/SP),d=M*rd; float bb=dot(o,d),cc=dot(o,o)-1.32,h=bb*bb-cc;
     if(h>0.){ // 비행기를 감싼 공 안에서만 광선을 전진시킨다
       float q0=-bb-sqrt(h),q1=-bb+sqrt(h),q=q0,near=1.,qn=q0,ap=px*1.1*q0;
@@ -304,7 +304,7 @@ export function setSky({ pos = 0, tilt = 0, planes = [], fog = 1, alarm = 0, run
     if (alarm && !was.alarm) nudge(flight, 'crash');
   }
   was = live ? { pos, gears, flaps, landed, alarm } : null;
-  const list = planes.flatMap((n, i) => i < pos ? [] : Array.from({ length: n }, (_, j) => ({ id: i * 10 + j, to: 2.4 + (i - pos) * 5, x: [-.24, .27, -.10, .20, -.30, .12, -.18][i] + (j ? .22 * (i % 2 ? -1 : 1) : 0), y: .015 + (i * 7 % 4) * .02 + j * .035 })));
+  const list = planes.flatMap((n, i) => i < pos ? [] : Array.from({ length: n }, (_, j) => ({ id: i * 10 + j, to: TRAFFIC.near + (i - pos) * TRAFFIC.step, x: TRAFFIC.lanes[i][j][0], y: TRAFFIC.lanes[i][j][1] })));
   for (const a of shown) a.live = false;
   for (const a of list) { const o = shown.find(b => b.id === a.id); if (o) Object.assign(o, { to: a.to, live: true }); else shown.push({ ...a, z: a.to, on: 0, live: true }); }
   plan();
