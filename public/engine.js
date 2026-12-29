@@ -145,7 +145,9 @@ function lean(s, notes) {
   const wind = windOf(s), by = b - a + wind; // 음수 = 기장 쪽(왼쪽)
   s.tilt += by;
   if (s.tally) s.tally.lean = Math.max(s.tally.lean, Math.abs(s.tilt));
-  notes.push(!by ? wind ? '강풍을 버텨 더 기울지 않았어요.' : '눈이 같아 더 기울지 않았어요.' : `${wind ? '강풍까지 ' : ''}${by > 0 ? '오른쪽' : '왼쪽'}으로 ${Math.abs(by)}칸 기울었어요.`);
+  // 몇 칸 움직였는지가 아니라 지금 어떻게 됐는지를 말한다. 자세계와 기준판의 말과 같아야 한다
+  const lean = `${s.tilt > 0 ? '오른쪽' : '왼쪽'}으로 ${Math.abs(s.tilt)}칸`;
+  notes.push(!s.tilt ? wind ? '강풍을 버텨 수평이에요.' : '수평이에요.' : !by ? `${lean} 기운 그대로예요.` : `${wind * s.tilt > 0 ? '강풍에 밀려 ' : ''}${lean} 기울었어요.`);
   if (Math.abs(s.tilt) >= C.tiltCrash) fail(s, 'tilt', `비행기가 ${s.tilt < 0 ? '왼쪽' : '오른쪽'}으로 너무 기울어 균형을 잃었어요.`);
 }
 
@@ -226,10 +228,10 @@ function look(s, seat, action) {
     text = safe.length ? `${mate} ${after(span(safe), '을', '를')} 놓으면 버텨요.${flat ? ` ${after(flat, '이면', '면')} 수평이에요.` : ''}` : `${mate} 무엇을 놓아도 추락해요.`;
     if (!safe.length) return { text, bad: true, next };
   } else if (kind === 'engine' && s.slots.engine[1 - seat] === null) {
-    if (s.round === roundsOf(s)) text = `엔진 합이 제동력 이하여야 해요. 지금 제동력은 ${brakePower(s)}이에요.`;
+    if (s.round === roundsOf(s)) { const fits = SIX.filter(u => u + v <= brakePower(s)); text = fits.length ? `${mate} ${after(span(fits), '을', '를')} 놓으면 멈출 수 있어요.` : `제동력이 ${v + 1} 이상이어야 멈춰요. 지금은 ${after(brakePower(s), '이에요', '예요')}.`; }
     else text = `${mate} ` + [0, 1, 2].map(m => [span(SIX.filter(u => moveFor(s, u + v) === m)), m]).filter(x => x[0]).map(([r, m]) => {
       const end = { crash: ' 가다 부딪힘', maybe: ' 가다 부딪힐 수도', over: ' 가서 지나침' }[hazard(s, m)] || ''; // 길이 막혀 있으면 미리 알린다
-      return `${after(r, '이면', '면')} ${m}칸${end}`;
+      return `${r === '1~6' ? '무엇을 놓아도' : after(r, '이면', '면')} ${m}칸${end}`;
     }).join(', ') + '.';
   }
   // 마지막 라운드에는 이 수로 착륙이 불가능해지는지 미리 알려 준다

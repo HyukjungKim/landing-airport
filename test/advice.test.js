@@ -4,14 +4,15 @@ import { advice, alertOf, WHY } from '../public/advice.js';
 import { newGame, preview } from '../public/engine.js';
 const g = o => ({ ...newGame({ layout: [0, 0, 0, 0, 0, 0, 0] }), ...o });
 const first = o => advice(g(o))[0];
+const DONE = { gears: [1, 3, 5], flaps: [1, 2, 4, 5] }; // 착륙 준비가 끝난 상태
 test('가장 급한 일을 먼저 알려 준다', () => {
   assert.match(first({}), /1칸 가요. 엔진 합 5~8/);
   assert.match(first({ round: 4, pos: 2 }), /2칸 가요. 엔진 합 9 이상/);
   assert.match(first({ round: 3, pos: 4 }), /여유/);
   assert.match(first({ round: 5, pos: 6, gears: [1, null, null] }), /5 이하로 해서 제자리/);
   assert.match(first({ planes: [1, 0, 0, 0, 0, 0, 0] }), /무전 1/);
-  assert.match(first({ round: 7, pos: 6, brakes: [2, 4] }), /4 이하/);
-  assert.match(first({ round: 7, pos: 6 }), /브레이크부터/);
+  assert.match(first({ round: 7, pos: 6, brakes: [2, 4], ...DONE }), /4 이하/);
+  assert.match(first({ round: 7, pos: 6, ...DONE }), /브레이크부터/);
 });
 test('기울면 어느 쪽이 큰 눈을 놓을지 알려 준다', () => {
   assert.ok(advice(g({ tilt: -1 })).some(t => /왼쪽.*솜사탕이/.test(t)));
@@ -34,7 +35,7 @@ test('천재지변: 무엇이 달라지고 어떻게 버티는지 알려 준다'
 test('바람이 불어도 작전 회의에서 가장 급한 일이 밀려나지 않는다', () => {
   const event = { wind: 1 };
   assert.match(first({ event, planes: [1, 0, 0, 0, 0, 0, 0] }), /바로 앞에 비행기/);
-  assert.match(first({ event, round: 7, pos: 6, brakes: [2, 4, 6] }), /6 이하/);
+  assert.match(first({ event, round: 7, pos: 6, brakes: [2, 4, 6], ...DONE }), /6 이하/);
 });
 test('나에게는 "내가"라고 말하고, 상대가 놓았으면 필요한 눈을 바로 말한다', () => {
   const s = g({ phase: 'place', event: { wind: -1 } });
@@ -61,4 +62,21 @@ test('주사위를 놓는 동안에는 내가 지금 할 수 있는 일만 말�
 test('미리보기는 아직 일어나지 않은 일로 말한다', () => {
   const s = { ...g({}), phase: 'place', dice: [[4, 4].map((v, id) => ({ id, v })), [null]] }; s.slots.engine = [null, 3];
   assert.match(preview(s, 0, { die: 0, slot: 'engine' }).text, /1칸 나아가요/);
+});
+test('마지막 라운드에 바퀴와 날개가 남았으면 알려 준다', () => {
+  assert.match(first({ round: 7, pos: 6, gears: [1, 3, 5], flaps: [1, 2, 4] }), /날개 1개를 더 준비해야/);
+  const s = { ...g({ phase: 'place', round: 7, pos: 6, brakes: [2, 4, 6], gears: [1, 3, 5], flaps: [1, 2, 4] }), dice: [[{ id: 0, v: 2 }], [{ id: 0, v: 5 }]] };
+  assert.match(advice(s, 1)[0], /날개 1개를 더 펴야 착륙해요. 다음은 5·6/); assert.ok(!advice(s, 0).some(t => /날개/.test(t)));
+});
+test('무전을 쓸 수 없으면 무전으로 치우라고 하지 않는다', () => {
+  const t = advice(g({ planes: [1, 1, 0, 0, 0, 0, 0], event: { bolt: 'radio' } }));
+  assert.ok(!t.some(x => /무전 \d/.test(x))); assert.match(t[0], /앞이 막혔는데/);
+});
+test('기울기 결과는 지금 어떻게 됐는지로 말한다', () => {
+  const s = { ...g({ phase: 'place', tilt: -1 }), dice: [[4, 3, 1, 1].map((v, id) => ({ id, v })), [null]] }; s.slots.axis = [null, 5];
+  assert.match(preview(s, 0, { die: 0, slot: 'axis' }).text, /^수평이에요/); // 안내가 말한 4
+  assert.match(preview(s, 0, { die: 1, slot: 'axis' }).text, /오른쪽으로 1칸 기울어요/);
+});
+test('할 수 없는 엔진 합은 말하지 않는다', () => {
+  assert.match(first({ round: 5, pos: 3, flaps: [1, 2, 4, 5] }), /1칸씩만/); assert.match(first({ round: 5, pos: 3, flaps: [1, 2, 4] }), /엔진 합 12\.$/);
 });

@@ -155,7 +155,7 @@ function cockpit({ game: s, seat }, legal) {
   $('#adi').setAttribute('aria-label', `자세계. ${lean}`);
   $('.craft').innerHTML = `${synoptic(s)}<b class="${Math.abs(s.tilt) === 2 ? 'warn' : s.tilt ? '' : 'good'}">${lean}</b>`;
   // 가운데 기준판: 올려 본 칸, 눌러 본 칸, 연습에서 놓을 칸 순서로 그 칸의 기준을 보여 준다
-  const on = (sel?.slot || topic || lessonStep()?.slot || mainTopic(s, seat)).replace(/\d$/, ''), g = gauge(s, seat, on, { v: sel?.v, aim: sel?.slot === on });
+  const on = (sel?.slot || topic || lessonStep()?.slot || mainTopic(s, seat, !lesson && s.phase === 'place' && s.turn === seat ? advice(s, seat)[0] : '')).replace(/\d$/, ''), g = gauge(s, seat, on, { v: sel?.v, aim: sel?.slot === on });
   for (const el of document.querySelectorAll('.group')) el.classList.toggle('lit', el.dataset.why === on);
   $('#engine').dataset.why = on;
   $('#engine').innerHTML = `<div class="gauge" style="--n:${g.cells.length}" role="img" aria-label="${g.title.join(', ')}. ${gaugeText(g)}"><p>${g.title.map(t => `<span>${t}</span>`).join('')}</p>${g.zones.map(z => `<b style="grid-column:span ${z.n}">${z.text}</b>`).join('')}${g.zones.flatMap(z => Array(z.n).fill(z.kind)).map((k, i, a) => `<i class="z-${k} ${g.cells[i].on ? 'on' : ''} ${zoneStart(g, i) ? 'cut' : ''}">${g.cells[i].t}</i>`).join('')}</div>`;
@@ -164,8 +164,9 @@ function cockpit({ game: s, seat }, legal) {
 const PLACE = { axis: '기울기', engine: '엔진', gear: '바퀴', flap: '날개', brake: '브레이크', radio: '무전', coffee: '커피', drop: '바닥' };
 const said = (l, seat) => `${l.seat === seat ? '내가' : PEOPLE[l.seat].sub} ${PLACE[l.slot.replace(/\d$/, '')]}에 ${l.v}${l.delta ? `(커피 ${Math.abs(l.delta)}잔)` : ''}. ${l.notes.join(' ')}`;
 function todo(s) {
-  const c = checklist(s), item = (ok, t) => `<span class="${ok ? 'ok' : ''}">${ok ? '✓ ' : ''}${t}</span>`;
-  return `<div class="todo">${item(s.pos === runwayOf(s), s.pos === runwayOf(s) ? '활주로 도착' : `활주로까지 ${runwayOf(s) - s.pos}칸`)}${item(!c.planes, c.planes ? `비행기 ${c.planes}대` : '비행기 없음')}${item(!c.gears, c.gears ? `바퀴 ${c.gears}개 남음` : '바퀴 완료')}${item(!c.flaps, c.flaps ? `날개 ${c.flaps}개 남음` : '날개 완료')}${item(!c.tilt, c.tilt ? `기울기 ${Math.abs(c.tilt)}칸` : '수평')}${item(brakePower(s) === Math.max(...C.brakes), `제동력 ${brakePower(s)}`)}</div>`;
+  const c = checklist(s), missed = s.phase === 'over' && s.round === roundsOf(s) && s.pos === runwayOf(s); // 착륙에 실패했으면 무엇이 모자랐는지 표시한다
+  const item = (ok, t) => `<span class="${ok ? 'ok' : missed ? 'no' : ''}">${ok ? '✓ ' : missed ? '✕ ' : ''}${t}</span>`;
+  return `<div class="todo">${item(s.pos === runwayOf(s), s.pos === runwayOf(s) ? '활주로 도착' : `활주로까지 ${runwayOf(s) - s.pos}칸`)}${item(!c.planes, c.planes ? `비행기 ${c.planes}대` : '비행기 없음')}${item(!c.gears, c.gears ? `바퀴 ${c.gears}개 남음` : '바퀴 완료')}${item(!c.flaps, c.flaps ? `날개 ${c.flaps}개 남음` : '날개 완료')}${item(!c.tilt, c.tilt ? `기울기 ${Math.abs(c.tilt)}칸` : '수평')}${item(missed ? c.brake : brakePower(s) === Math.max(...C.brakes), `제동력 ${brakePower(s)}${missed && c.total ? `, 엔진 합 ${c.total}` : ''}`)}</div>`;
 }
 function tray({ game: s, seat, here }, look) {
   const mate = 1 - seat, wait = !here[mate], step = lessonStep(), el = $('.tray');
@@ -177,7 +178,7 @@ function tray({ game: s, seat, here }, look) {
     return;
   }
   const turn = s.phase === 'place' && s.turn === seat, d = sel && s.dice[seat].find(x => x.id === sel.die);
-  const say = step || s.phase === 'over' ? '' : !turn ? `${PEOPLE[mate].sub} 놓을 차례예요.` : !sel ? `<span><b>내 차례!</b> ${advice(s, seat)[0] || '주사위를 하나 고르세요.'}</span>` : look ? look.text : canDrop(s, seat) ? '놓을 수 있는 칸이 없어요. 하나를 내려놓아 주세요.' : slotsFor(s, seat, sel.v).length ? '밝은 칸을 눌러 보세요. 놓으면 어떻게 되는지 알려 줘요.' : '이 눈으로 놓을 칸이 없어요.';
+  const say = step || s.phase === 'over' ? '' : !turn ? `${PEOPLE[mate].sub} 놓을 차례예요.` : !sel ? `<span><b>내 차례!</b> ${advice(s, seat)[0] || '남은 주사위를 골라 밝은 칸에 놓으세요.'}</span>` : look ? look.text : canDrop(s, seat) ? '놓을 수 있는 칸이 없어요. 하나를 내려놓아 주세요.' : slotsFor(s, seat, sel.v).length ? '밝은 칸을 눌러 보세요. 놓으면 어떻게 되는지 알려 줘요.' : '이 눈으로 놓을 칸이 없어요.';
   const next = step && turn ? guideFor(step, d, look) : {};
   el.innerHTML = `<div class="who" ${step ? 'hidden' : ''}><span class="theirs">${badge(mate)}${PEOPLE[mate].name} ${s.dice[mate].map(() => die(0)).join('') || '다 놓음'}</span><span class="hush">${lesson ? '연습' : s.phase === 'over' ? '' : solo ? '컴퓨터와 날기' : '쉿, 대화 금지'}</span></div>
     <div class="hand">${s.dice[seat].map(x => `<button class="d ${sel?.die === x.id ? 'on' : ''} ${next.die === x.id ? 'pulse' : ''}" data-die="${x.id}" ${turn ? '' : 'disabled'} aria-label="주사위 ${x.v}" aria-pressed="${sel?.die === x.id}">${die(x.id === sel?.die ? sel.v : x.v, 't' + seat)}</button>`).join('') || '<span class="small">내 주사위를 모두 놓았어요.</span>'}

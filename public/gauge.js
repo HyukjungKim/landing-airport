@@ -15,8 +15,9 @@ function group(list, of) {
 // 여러 글자가 좁은 칸을 넘치지 않게 짧은 이름을 고른다. 기준판의 폭은 글자 18개쯤이다
 const fit = (zones, cols) => zones.map(z => ({ ...z, text: z.text.replace(/ /g, '').length > z.n * 18 / cols + .3 ? z.short : z.text }));
 
-// 아무 칸도 고르지 않았을 때 보여 줄 것. 엔진을 이미 놓았으면 남은 기울기를 보여 준다
-export const mainTopic = (s, seat) => s.phase === 'place' && s.slots.engine[seat] !== null && s.slots.axis[seat] === null ? 'axis' : 'engine';
+// 아무 칸도 고르지 않았을 때 보여 줄 것. 내 차례의 안내(tip)가 말하는 칸을 보여 주고, 없으면 엔진을, 엔진을 이미 놓았으면 남은 기울기를 보여 준다
+const TOLD = [[/기울기|수평/, 'axis'], [/무전 \d/, 'radio'], [/엔진/, 'engine'], [/바퀴/, 'gear'], [/날개/, 'flap'], [/브레이크/, 'brake'], [/커피/, 'coffee']];
+export const mainTopic = (s, seat, tip = '') => TOLD.find(x => x[0].test(tip))?.[1] ?? (s.phase === 'place' && s.slots.engine[seat] !== null && s.slots.axis[seat] === null ? 'axis' : 'engine');
 
 // v: 고른 주사위의 눈, aim: 그 주사위를 이 칸에 올려 본 상태인지
 export function gauge(s, seat, topic, { v = null, aim = false } = {}) {
