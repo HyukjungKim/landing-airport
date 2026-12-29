@@ -36,9 +36,9 @@ h1, h2 { font-weight: 700; line-height: 1.25; text-wrap: balance; letter-spacing
 .enter input { min-width: 0; width: 100%; min-height: 50px; border-radius: 8px; border: 1px solid #56626e; background: var(--hole); padding: 0 16px; font-size: 18px; }
 .enter input::placeholder { color: #97a3af; }
 .enter .btn { width: auto; }
-.ports { list-style: none; padding: 0; border-top: 1px solid var(--edge); }
-.ports li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 2px; border-bottom: 1px solid var(--edge); }
-.ports li.off { color: #97a3af; }
+.ports { list-style: none; padding: 0; display: grid; gap: 6px; }
+.ports button { width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 12px; border-radius: 6px; background: #1a2026; box-shadow: inset 0 0 0 1px var(--edge); font-size: 15px; } .ports button span + span { font-size: 13px; color: var(--soft); } .ports [aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--amber); background: #2a2517; }
+.ports button:disabled { color: #97a3af; }
 .row { display: flex; gap: 10px; }
 .code { font: 700 42px/1.15 var(--mono); color: var(--amber); }
 .seats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

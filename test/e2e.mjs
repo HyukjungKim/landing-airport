@@ -8,7 +8,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const URL_ = process.env.URL || 'http://localhost:8787', SHOTS = new URL('../shots/', import.meta.url).pathname;
 mkdirSync(SHOTS, { recursive: true });
 const browser = await chromium.launch(), errors = [];
-const shot = (p, n) => p.screenshot({ path: `${SHOTS}${n}.png` });
+const shot = (p, n) => p.screenshot({ path: `${SHOTS}${NAME}${n}.png` });
 async function phone(w = 390, h = 664) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true, reducedMotion: 'reduce', ignoreHTTPSErrors: true });
   // 서버가 이 창에 보낸 것만 엿본다
@@ -21,11 +21,15 @@ const until = (p, f, a) => p.waitForFunction(f, a, { timeout: 15000 });
 const go = (p, k) => p.click(`[data-do="${k}"]`);
 
 const a = await phone(), b = await phone(360, 640);
+const PORT = process.env.AIRPORT || 'cat', NAME = PORT === 'cat' ? '' : PORT + '-'; // 다른 공항은 결말까지 한 판만
 await a.goto(URL_); await a.waitForTimeout(600); await shot(a, '1-home');
 await go(a, 'create'); await a.waitForSelector('.code');
 const code = await a.textContent('.code');
 await b.goto(URL_); await b.fill('#code', code); await b.click('.enter button');
-await until(a, () => window.last?.here[1]); await shot(a, '2-lobby');
+await until(a, () => window.last?.here[1]);
+if (PORT !== 'cat') await b.click(`[data-port=${PORT}]`);
+for (const p of [a, b]) await until(p, id => window.last?.airport === id, PORT);
+await a.waitForTimeout(300); await shot(a, '2-lobby');
 await go(a, 'start');
 let seen = {}, rejoined = false, games = 1;
 const ps = [a, b];
@@ -38,7 +42,8 @@ for (;;) {
     await until(ps[1], () => window.last.game?.phase === 'over');
     await a.waitForSelector('#sheet:not([hidden])'); await ps[1].waitForSelector('#sheet:not([hidden])');
     if (!seen[s.result.code]) { seen[s.result.code] = s.result.text; await shot(a, `9-${s.result.code}`); }
-    if (s.result.win) break;
+    assert.equal(s.airport, PORT);
+    if (s.result.win || PORT !== 'cat') break;
     games++; await go(a, 'again');
     for (const p of ps) await until(p, () => window.last.game?.phase === 'brief');
     continue;
@@ -81,6 +86,10 @@ for (;;) {
   }
   for (const q of ps) await until(q, n => window.last.game.seq > n, v.game.seq);
 }
-console.log(`착륙 성공 (${games}번째 비행). 만난 결말:`, Object.entries(seen).filter(x => typeof x[1] === 'string'));
+if (PORT === 'cat') { // 이기면 같은 방에서 바로 다음 공항으로
+  await go(a, 'next'); for (const p of ps) await until(p, () => window.last.airport === 'market' && window.last.game?.phase === 'brief');
+  assert.equal((await last(a)).game.planes.reduce((x, y) => x + y), 8);
+}
+console.log(`${PORT}: ${games}번째 비행에서 끝. 만난 결말:`, Object.entries(seen).filter(x => typeof x[1] === 'string'));
 assert.ok(rejoined); assert.deepEqual(errors, []);
 await browser.close();

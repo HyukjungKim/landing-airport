@@ -6,7 +6,10 @@ import { mountSky, setSky, watchSway } from './sky.js';
 
 const $ = (q, el = document) => el.querySelector(q), app = $('#app'), sheet = $('#sheet');
 const store = (box, k, v) => { try { if (v === undefined) return JSON.parse(box.getItem('fog.' + k)); v === null ? box.removeItem('fog.' + k) : box.setItem('fog.' + k, JSON.stringify(v)); } catch { return null; } };
-const airportName = id => AIRPORTS.find(a => a.id === id).name;
+const airport = id => AIRPORTS.find(a => a.id === id && a.open) || AIRPORTS[0], airportName = id => airport(id).name;
+const planesIn = a => a.layouts[0].reduce((x, y) => x + y);
+const ports = id => `<ul class="ports" aria-label="공항 고르기">${AIRPORTS.map(a => `<li><button data-port="${a.id}" aria-pressed="${a.id === id}" ${a.open ? '' : 'disabled'}><span>${a.name}</span><span>${a.open ? `${a.level}, 비행기 ${planesIn(a)}대` : `${a.level}, 준비 중`}</span></button></li>`).join('')}</ul>`;
+let port = airport(store(localStorage, 'port')).id;
 let toastTimer;
 const toast = t => { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), 3500); };
 
@@ -85,17 +88,18 @@ function home() {
     <button class="btn ${last ? 'quiet' : ''}" data-do="create">방 만들기</button>
     <form class="enter"><input id="code" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="방 번호 6자리" aria-label="방 번호 6자리"><button class="btn quiet">들어가기</button></form>
     <button class="btn quiet" data-do="lesson">처음이라면, 혼자 연습 라운드</button>
-    <ul class="ports">${AIRPORTS.map(a => `<li class="${a.open ? '' : 'off'}"><span>${a.name}</span><span>${a.open ? a.level : `${a.level}, 준비 중`}</span></li>`).join('')}</ul>
+    ${ports(port)}
   </div></main>`;
 }
-function lobby({ seat, here, joined, code, airport }) {
+function lobby({ seat, here, joined, code, airport: id }) {
   const full = here[0] && here[1];
   app.innerHTML = `<main class="home wait">${WINDOW}<div class="body">
-    <div><p>${airportName(airport)}</p><div class="code">${code}</div><p class="small">짝에게 이 번호나 초대 링크를 보내 주세요.</p></div>
+    <div><div class="code">${code}</div><p class="small">짝에게 이 번호나 초대 링크를 보내 주세요.</p></div>
     <button class="btn ${full ? 'quiet' : ''}" data-do="share">초대 링크 보내기</button>
-    <div class="seats">${PEOPLE.map((p, i) => `<div class="seat ${i === seat ? 'me' : ''} ${here[i] ? '' : 'away'}">${badge(i)}<b>${p.name}</b><span class="small">${p.role}, ${i === seat ? '나' : here[i] ? '짝' : joined[i] ? '연결 끊김' : '기다리는 중'}</span></div>`).join('')}</div>
-    <button class="btn quiet" data-do="swap">${PEOPLE[1 - seat].role}으로 역할 바꾸기</button>
     <button class="btn" data-do="start" ${full ? '' : 'disabled'}>${full ? '출발하기' : '짝을 기다리고 있어요'}</button>
+    <div class="seats">${PEOPLE.map((p, i) => `<div class="seat ${i === seat ? 'me' : ''} ${here[i] ? '' : 'away'}">${badge(i)}<b>${p.name}</b><span class="small">${p.role}, ${i === seat ? '나' : here[i] ? '짝' : joined[i] ? '연결 끊김' : '기다리는 중'}</span></div>`).join('')}</div>
+    ${ports(id)}
+    <button class="btn quiet" data-do="swap">${PEOPLE[1 - seat].role}으로 역할 바꾸기</button>
     <div class="row"><button class="link" data-do="help">규칙 보기</button><button class="link" data-do="leave">나가기</button></div>
   </div></main>`;
 }
@@ -198,7 +202,7 @@ function render() {
     $('.nav').innerHTML = navArt(s, sel?.slot?.startsWith('radio') ? radioCell(s, sel.v) : lessonStep()?.cell ?? null, C.runway);
     const lost = s.result && !s.result.win, c = checklist(s), lamp = (on, k, t) => `<i class="${on ? k : ''}">${t}</i>`;
     $('.lamps').innerHTML = lamp(s.planes[s.pos] > 0, 'red', '앞 비행기') + lamp(Math.abs(s.tilt) >= 2, 'red', '기울기') + lamp(!c.gears, 'green', '바퀴 완료') + lamp(!c.flaps, 'green', '날개 완료');
-    setSky({ pos: s.pos, tilt: s.tilt, planes: s.planes, runway: C.runway, fog: s.result?.win ? .25 : 1, alarm: lost ? 1 : 0, gears: C.gears.length - c.gears, flaps: s.flaps.length, landed: !!s.result?.win, live: true });
+    setSky({ pos: s.pos, tilt: s.tilt, planes: s.planes, runway: C.runway, place: airport(s.airport).scene, fog: airport(s.airport).fog * (s.result?.win ? .25 : 1), alarm: lost ? 1 : 0, gears: C.gears.length - c.gears, flaps: s.flaps.length, landed: !!s.result?.win, live: true });
     const news = $('.news'), down = net && !net.up, gone = net && !m.here[1 - m.seat];
     news.className = 'news' + (down || gone ? ' alert' : '');
     const text = down ? '연결이 끊겨 다시 연결하는 중이에요.' : gone ? `${PEOPLE[1 - m.seat].of} 연결이 끊겼어요. 돌아오면 이어서 해요.` : s.last ? said(s.last) : s.phase === 'brief' ? airportName(s.airport) + '에 접근 중' : '주사위를 굴렸어요.';
@@ -207,7 +211,7 @@ function render() {
     if (s.phase !== 'over') { if (overSeen) { overSeen = false; sheet.hidden = true; } }
     else if (!overSeen) { overSeen = true; setTimeout(() => now()?.game?.phase === 'over' && ending(now().game), 1100); }
   }
-  if (!m?.game) setSky({ pos: 4.9, planes: [0, 0, 0, 0, 0, 1], fog: .75 });
+  if (!m?.game) setSky({ pos: 4.9, planes: [0, 0, 0, 0, 0, 1], fog: .75, place: airport(m ? m.airport : port).scene });
   mountSky($('.glass'));
   if (focus && document.activeElement === document.body) $(focus)?.focus({ preventScroll: true });
 }
@@ -215,8 +219,9 @@ function render() {
 /* ---------- 덮개 ---------- */
 function open(html, keep) { sheet.innerHTML = `<div class="card" role="dialog" aria-modal="true">${html}</div>`; sheet.hidden = false; sheet.dataset.keep = keep ? '1' : ''; sheet.className = ''; $('button', sheet)?.focus({ preventScroll: true }); }
 function ending(s) {
+  const next = s.result.win && AIRPORTS.slice(AIRPORTS.findIndex(a => a.id === s.airport) + 1).find(a => a.open);
   open(`<h2 class="${s.result.win ? 'good' : 'warn'}">${s.result.win ? '착륙 성공' : '이번 비행은 여기까지'}</h2><p>${s.result.text}</p><p class="small">${s.result.win ? `${airportName(s.airport)}에 도착했어요.` : `${s.round}라운드, 활주로까지 ${C.runway - s.pos}칸`}</p>
-    <button class="btn" data-do="again">${s.result.win ? '한 번 더 날기' : '바로 다시 도전'}</button><button class="btn quiet" data-do="swap">역할 바꾸러 대기실로</button>`, true);
+    ${next ? `<button class="btn" data-do="next" data-to="${next.id}">다음은 ${next.name} (${next.level})</button>` : ''}<button class="btn ${next ? 'quiet' : ''}" data-do="again">${s.result.win ? '한 번 더 날기' : '바로 다시 도전'}</button><button class="btn quiet" data-do="lobby">공항이나 역할 바꾸기</button>`, true);
   sheet.className = 'clear';
 }
 const CHEAT = `<dl class="cheat">
@@ -260,7 +265,7 @@ function lessonMove(action) {
 const guard = f => async (...a) => { try { await f(...a); } catch (e) { toast(e.message); } };
 let making = false;
 const DO = {
-  create: guard(async () => { if (making) return; making = true; try { enter(await api('/api/rooms', { airport: 'cat' })); } finally { making = false; } }),
+  create: guard(async () => { if (making) return; making = true; try { enter(await api('/api/rooms', { airport: port })); } finally { making = false; } }),
   resume: guard(async () => join(store(localStorage, 'seat')?.code)),
   lesson: startLesson,
   share: async () => {
@@ -269,6 +274,8 @@ const DO = {
     catch (e) { if (e.name !== 'AbortError') toast(`방 번호 ${net.code}를 알려 주세요`); }
   },
   swap: () => { sheet.hidden = true; send({ type: 'swap' }); },
+  lobby: () => { sheet.hidden = true; send({ type: 'lobby' }); },
+  next: b => send({ type: 'again', airport: b.dataset.to }),
   start: () => send({ type: 'start' }), again: () => send({ type: 'again' }),
   ready: () => {
     if (lesson) { if (lesson.n) return; lesson.game = ready(ready(lesson.game, 0), 1); lesson.game.dice = [[4, 3, 6, 3], [3, 4, 2, 5]].map(a => a.map((v, id) => ({ id, v }))); lesson.n = 1; return render(); }
@@ -292,10 +299,14 @@ async function join(code) {
 document.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (e.target === sheet && !sheet.dataset.keep) return DO.close();
+  if (b?.dataset.port) {
+    if (net) { if (b.dataset.port !== net.msg?.airport) send({ type: 'airport', airport: b.dataset.port }); return; }
+    port = b.dataset.port; store(localStorage, 'port', port); return render();
+  }
   const why = e.target.closest('[data-why]');
   if (why && !b?.dataset.slot) return toast(WHY[why.dataset.why]);
   if (!b || b.disabled) return;
-  if (b.dataset.do) return DO[b.dataset.do]();
+  if (b.dataset.do) return DO[b.dataset.do](b);
   if (b.dataset.die) { const id = +b.dataset.die; sel = sel?.die === id ? null : { die: id, delta: 0, slot: null }; }
   else if (b.dataset.step) sel.delta += +b.dataset.step;
   else if (b.dataset.slot) sel.slot = b.dataset.slot;

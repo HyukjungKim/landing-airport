@@ -93,9 +93,12 @@ export class Room extends DurableObject {
     try {
       const m = JSON.parse(text), idle = !r.game || r.game.phase === 'over';
       if (m.type === 'swap' && idle) { r.seats.reverse(); r.game = null; }
+      else if (m.type === 'lobby' && idle) r.game = null;
+      else if (m.type === 'airport' && !r.game) { newGame({ airport: m.airport }); r.airport = m.airport; }
       else if ((m.type === 'start' && !r.game) || (m.type === 'again' && r.game?.phase === 'over')) {
         if (!r.seats.every(t => this.present(t))) throw new Error('짝이 들어와야 출발할 수 있어요');
-        r.game = newGame({ airport: r.airport, rng });
+        const airport = m.airport || r.airport;
+        r.game = newGame({ airport, rng }); r.airport = airport;
       } else if (m.type === 'ready' && r.game && m.round === r.game.round && r.game.phase === 'brief') r.game = ready(r.game, seat, m.on !== false, rng);
       else if (m.type === 'act' && r.game && m.seq === r.game.seq) r.game = act(r.game, seat, m.action);
       else return this.tell(r); // 늦게 도착한 요청에는 지금 상태를 다시 알려 준다
