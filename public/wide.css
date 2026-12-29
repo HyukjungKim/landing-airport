@@ -71,4 +71,4 @@
   .tray { gap: 5px; padding: 7px 16px 9px; } .tray .btn { min-height: 42px; padding-block: 3px; font-size: 16px; } .news { font-size: 14px; height: 27px; line-height: 21px; }
   .home .body { align-content: start; } .home .btn, .enter input { min-height: 46px; }
 }
-@media (min-width: 900px) and (max-width: 1150px) and (orientation: landscape) { .group h3 { font-size: 12px; } .group h3 button { gap: 2px; } .group h3 i { font-size: 10px; width: 13px; line-height: 12px; } .line.gearbox { grid-template-columns: 3.3fr 1.25fr 2.1fr; } }
+@media (min-width: 900px) and (max-width: 1150px) and (orientation: landscape) { .group h3 { font-size: 12px; } .group h3 button { gap: 2px; } .group h3 i { font-size: 10px; width: 13px; line-height: 12px; } .line.gearbox { grid-template-columns: 3fr 1.2fr 2.3fr; } .k-radio, .k-gear { font-size: 14px; border-width: 2px; } .k-radio, .k-gear { aspect-ratio: auto; align-self: stretch; } .slots { gap: 4px; } }
