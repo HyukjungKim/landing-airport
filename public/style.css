@@ -142,3 +142,5 @@ h1, h2 { font-weight: 700; line-height: 1.25; text-wrap: balance; letter-spacing
 #sheet.clear .card { gap: 10px; padding-top: 16px; animation: rise .4s ease-out; } @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
 .spk { width: 22px; height: 22px; display: block; margin: auto; } .icon:has(.spk) { padding: 0 8px; }
 @media (max-width: 389px) { .bar { gap: 7px; } .bar .icon { padding: 0 7px; min-width: 40px; } }
+.btn.two { display: grid; gap: 1px; justify-items: start; text-align: left; padding-block: 7px; } .btn.two span { font-size: 14px; font-weight: 400; color: var(--soft); }
+@media (max-width: 374px) { .tip, .todo, .tray .small { font-size: 13.5px; letter-spacing: -.02em; } .todo { gap: 0 9px; } }

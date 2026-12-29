@@ -1,11 +1,11 @@
-// 자동 플레이 봇. view()로 가려진 상태만 받으므로 상대의 남은 눈은 모른다.
-import { CONFIG as C } from '../public/config.js';
-import { act, actions, brakePower, limits, moveFor, owed, roundsOf, runwayOf, slotsFor, windOf } from '../public/engine.js';
+// 자동 플레이 봇. 혼자 날 때 옆자리를 맡고, 검사에도 쓴다. view()로 가려진 상태만 받으므로 상대의 남은 눈은 모른다.
+import { CONFIG as C } from './config.js';
+import { act, actions, brakePower, limits, moveFor, owed, roundsOf, runwayOf, slotsFor, windOf } from './engine.js';
 
 const LATE = 40, EARLY = 4; // 예정보다 늦은 칸, 앞선 칸의 가치. 여러 값을 돌려 보고 정했다
 const SIX = [1, 2, 3, 4, 5, 6];
 const sum = a => a.reduce((x, y) => x + y, 0);
-// 짝에게 주사위가 k개 남았을 때, 짝이 고를 수 있는 가장 좋은 값의 기댓값
+// 상대에게 주사위가 k개 남았을 때, 상대가 고를 수 있는 가장 좋은 값의 기댓값
 function best(k, f) {
   const v = SIX.map(f).sort((a, b) => a - b);
   return k ? sum(v.map((x, i) => x * (((i + 1) / 6) ** k - (i / 6) ** k))) : Math.min(...v);

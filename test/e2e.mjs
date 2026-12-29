@@ -3,7 +3,7 @@
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
-import { choose } from '../bot/bot.js';
+import { choose } from '../public/bot.js';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL_ = process.env.URL || 'http://localhost:8787', SHOTS = new URL('../shots/', import.meta.url).pathname;
 mkdirSync(SHOTS, { recursive: true });

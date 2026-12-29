@@ -1,6 +1,7 @@
 import { AIRPORTS, CONFIG as C, CRUISE, PEOPLE } from './config.js';
-import { act, brakePower, canDrop, checklist, limits, newGame, preview, radioCell, ready, slotsFor, brokenOf, roundsOf, runwayOf, windOf } from './engine.js';
+import { act, after, brakePower, canDrop, checklist, limits, newGame, preview, radioCell, ready, slotsFor, brokenOf, roundsOf, runwayOf, view, windOf } from './engine.js';
 import { mountCabin } from './cabin.js';
+import { choose } from './bot.js';
 import { ambience, mute, play, wake } from './sound.js';
 import { DEVICE, WHY, advice, alertOf } from './advice.js';
 import { attitude, badge, cup, die, navArt, speaker, synoptic } from './art.js';
@@ -15,12 +16,13 @@ let toastTimer;
 const toast = t => { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), 3500); };
 
 let net = null; // { code, token, ws, msg, up }
-let lesson = null; // 연습 라운드
+let lesson = null; // 따라 하는 연습
+let solo = null; // 컴퓨터와 혼자 날기: { game, seat }
 let sel = null; // { die, delta, slot }
 let myTurn = false, overSeen = false, lastOmen = 0;
 let quiet = store(localStorage, 'quiet') === true; mute(quiet);
 const WINDOW = `<div class="glass"></div>`;
-const now = () => lesson ? { game: lesson.game, seat: 0, here: [true, true] } : net?.msg;
+const now = () => lesson ? { game: lesson.game, seat: lesson.seat, here: [true, true] } : solo ? { game: view(told(solo.game, solo.seat), solo.seat), seat: solo.seat, here: [true, true] } : net?.msg;
 
 /* ---------- 연결 ---------- */
 async function api(path, body = {}) {
@@ -74,7 +76,7 @@ function send(m) {
 }
 function leave(draw = true) {
   if (net) { const n = net; net = null; clearTimeout(n.retry); n.ws?.close(); }
-  lesson = sel = null; sheet.hidden = true; overSeen = false;
+  lesson = solo = sel = null; store(sessionStorage, 'solo', null); sheet.hidden = true; overSeen = false;
   store(sessionStorage, 'seat', null);
   if (draw) { history.replaceState(null, '', '/'); render(); }
 }
@@ -89,7 +91,7 @@ function home() {
     ${last ? `<button class="btn" data-do="resume">${last.code}번 방 이어서 하기</button>` : ''}
     <button class="btn ${last ? 'quiet' : ''}" data-do="create">방 만들기</button>
     <form class="enter"><input id="code" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="방 번호 6자리" aria-label="방 번호 6자리"><button class="btn quiet">들어가기</button></form>
-    <button class="btn quiet" data-do="lesson">처음이라면, 혼자 연습 라운드</button>
+    <button class="btn quiet" data-do="practice">처음이라면, 혼자 해보기</button>
     ${ports(port)}
   </div></main>`;
 }
@@ -164,25 +166,25 @@ function tray({ game: s, seat, here }, look) {
   const mate = 1 - seat, wait = !here[mate], step = lessonStep(), el = $('.tray');
   if (s.phase === 'brief') {
     const mine = s.ready[seat];
-    const tips = step ? [step.why, step.todo] : [alertOf(s, seat), ...advice(s, seat)].filter(Boolean).slice(0, 2);
-    el.innerHTML = `<div class="brief"><h2>${step ? step.title : `${s.round}라운드 작전 회의`}</h2>${tips.map((t, i) => `<p class="tip ${!i && !step && alertOf(s, seat) ? 'storm' : ''}">${t}</p>`).join('')}${step ? '' : todo(s)}</div>
+    const tips = step ? [step.why, step.todo] : [alertOf(s, seat, !!solo), ...advice(s, seat)].filter(Boolean).slice(0, 2);
+    el.innerHTML = `<div class="brief"><h2>${step ? step.title : `${s.round}라운드 작전 회의`}</h2>${tips.map((t, i) => `<p class="tip ${!i && !step && alertOf(s, seat, !!solo) ? 'storm' : ''}">${t}</p>`).join('')}${step ? '' : todo(s)}</div>
       <button class="btn ${mine ? 'quiet' : ''}" data-do="ready">${step ? '주사위 굴리기' : mine ? '준비 취소' : '준비 완료'}</button>${step ? '' : `<p class="small">${s.ready[mate] ? `${PEOPLE[mate].name}: 준비 완료` : `${PEOPLE[mate].name}: ${wait ? '연결 끊김' : '생각하는 중'}`}. ${(s.round - 1) % 2 === seat ? '내가' : PEOPLE[mate].sub} 먼저 놓아요.</p>`}`;
     return;
   }
   const turn = s.phase === 'place' && s.turn === seat, d = sel && s.dice[seat].find(x => x.id === sel.die);
   const say = step || s.phase === 'over' ? '' : !turn ? `${PEOPLE[mate].sub} 놓을 차례예요.` : !sel ? `<span><b>내 차례!</b> ${advice(s, seat)[0] || '주사위를 하나 고르세요.'}</span>` : look ? look.text : canDrop(s, seat) ? '놓을 수 있는 칸이 없어요. 하나를 내려놓아 주세요.' : slotsFor(s, seat, sel.v).length ? '밝은 칸을 눌러 보세요. 놓으면 어떻게 되는지 알려 줘요.' : '이 눈으로 놓을 칸이 없어요.';
   const next = step && turn ? guideFor(step, d, look) : {};
-  el.innerHTML = `<div class="who" ${step ? 'hidden' : ''}><span class="theirs">${badge(mate)}${PEOPLE[mate].name} ${s.dice[mate].map(() => die(0)).join('') || '다 놓음'}</span><span class="hush">${step ? '연습 라운드' : s.phase === 'over' ? '' : '쉿, 대화 금지'}</span></div>
+  el.innerHTML = `<div class="who" ${step ? 'hidden' : ''}><span class="theirs">${badge(mate)}${PEOPLE[mate].name} ${s.dice[mate].map(() => die(0)).join('') || '다 놓음'}</span><span class="hush">${lesson ? '연습' : s.phase === 'over' ? '' : solo ? '컴퓨터와 날기' : '쉿, 대화 금지'}</span></div>
     <div class="hand">${s.dice[seat].map(x => `<button class="d ${sel?.die === x.id ? 'on' : ''} ${next.die === x.id ? 'pulse' : ''}" data-die="${x.id}" ${turn ? '' : 'disabled'} aria-label="주사위 ${x.v}" aria-pressed="${sel?.die === x.id}">${die(x.id === sel?.die ? sel.v : x.v, 't' + seat)}</button>`).join('') || '<span class="small">내 주사위를 모두 놓았어요.</span>'}
       ${d && s.coffee ? `<div class="step"><button data-step="-1" class="${next.minus ? 'pulse' : ''}" aria-label="커피로 눈 1 줄이기" ${ok(s, d, sel.delta - 1) ? '' : 'disabled'}>−</button><span>커피<br>${Math.abs(sel.delta)}/${s.coffee}</span><button data-step="1" aria-label="커피로 눈 1 늘리기" ${ok(s, d, sel.delta + 1) ? '' : 'disabled'}>+</button></div>` : ''}</div>
     ${step ? `<div class="coach">${turn ? `<p>${look ? look.text : step.why}</p><b>${next.text}</b>` : `<p>${PEOPLE[mate].sub} 주사위를 놓고 있어요.</p>`}</div>` : `<div class="say ${look?.bad ? 'bad' : ''}" aria-live="polite">${say}</div>`}
     ${turn && canDrop(s, seat) && sel && !sel.slot ? '<button class="btn quiet" data-do="drop">이 주사위 내려놓기</button>' : `<button class="btn ${look && step ? 'pulse' : ''}" data-do="confirm" ${look && !net?.busy ? '' : 'disabled'}>${look ? '여기에 확정' : '확정'}</button>`}`;
 }
-// 연습 라운드에서 지금 눌러야 할 것 하나만 가리킨다
+// 연습에서 지금 눌러야 할 것 하나만 가리킨다
 function guideFor(step, d, look) {
   if (look) return { text: '확정을 누르세요.' };
-  if (!d || d.v !== step.from) return { die: step.die, text: `주사위 ${step.from}을 누르세요.` };
-  if (sel.v !== step.v) return { minus: true, text: `− 를 눌러 ${step.from}을 ${step.v}로 바꾸세요.` };
+  if (!d || d.v !== step.from) return { die: step.die, text: `주사위 ${after(step.from, '을', '를')} 누르세요.` };
+  if (sel.v !== step.v) return { minus: true, text: `− 를 눌러 ${after(step.from, '을', '를')} ${step.v}로 바꾸세요.` };
   return { text: `반짝이는 ${PLACE[step.slot.replace(/\d$/, '')]} 칸을 누르세요.` };
 }
 const ok = (s, d, delta) => Math.abs(delta) <= s.coffee && d.v + delta >= 1 && d.v + delta <= 6;
@@ -192,7 +194,7 @@ function render() {
   ambience(now()?.game ? place.scene : null);
   const m = now(), key = document.activeElement?.dataset;
   const focus = key && (key.do ? `[data-do="${key.do}"]` : key.die ? `[data-die="${key.die}"]` : key.slot ? `[data-slot="${key.slot}"]` : key.step ? `[data-step="${key.step}"]` : null);
-  if (!net && !lesson) home();
+  if (!net && !lesson && !solo) home();
   else if (!m) app.innerHTML = `<main class="home">${WINDOW}<div class="body"><h1>${net.code}번 방으로 가는 중</h1><button class="link" data-do="leave">첫 화면으로</button></div></main>`;
   else if (!m.game) { if (overSeen) { overSeen = false; sheet.hidden = true; } lobby(m); if (!net.up) toast('다시 연결하는 중이에요'); }
   else {
@@ -206,7 +208,7 @@ function render() {
     const look = sel?.slot ? preview(s, m.seat, { die: sel.die, slot: sel.slot, delta: sel.delta }) : null;
     $('.game').classList.toggle('haunt', spooky);
     const seen = s.event?.ghost !== undefined ? s.round : 0; if (seen && seen !== lastOmen) play('breath'); lastOmen = seen;
-    $('.bar').innerHTML = `<b>${s.round}라운드</b><span class="pips" aria-hidden="true">${Array.from({ length: roundsOf(s) }, (_, i) => `<i class="${i + 1 < s.round ? 'past' : i + 1 === s.round ? 'now' : ''}"></i>`).join('')}</span><button class="icon" data-do="sound" aria-pressed="${!quiet}" aria-label="소리">${speaker(!quiet)}</button><button class="icon" data-do="help">규칙</button><button class="icon" data-do="menu">${lesson ? '나가기' : net.code}</button>`;
+    $('.bar').innerHTML = `<b>${s.round}라운드</b><span class="pips" aria-hidden="true">${Array.from({ length: roundsOf(s) }, (_, i) => `<i class="${i + 1 < s.round ? 'past' : i + 1 === s.round ? 'now' : ''}"></i>`).join('')}</span><button class="icon" data-do="sound" aria-pressed="${!quiet}" aria-label="소리">${speaker(!quiet)}</button><button class="icon" data-do="help">규칙</button><button class="icon" data-do="menu">${net ? net.code : '나가기'}</button>`;
     $('.nav').innerHTML = navArt(s, sel?.slot?.startsWith('radio') ? radioCell(s, sel.v) : lessonStep()?.cell ?? null, runwayOf(s));
     const lost = s.result && !s.result.win, c = checklist(s), lamp = (on, k, t) => `<i class="${on ? k : ''}">${t}</i>`;
     $('.lamps').innerHTML = lamp(s.planes[s.pos] > 0, 'red', '앞 비행기') + lamp(Math.abs(s.tilt) >= 2, 'red', '기울기') + lamp(!c.gears, 'green', '바퀴 완료') + lamp(!c.flaps, 'green', '날개 완료') + (airport(s.airport).weather ? lamp(windOf(s) || brokenOf(s) || s.event?.ghost !== undefined, spooky ? 'ghost' : 'amber', spooky ? (s.event?.ghost === true ? '가짜 있음' : s.event?.ghost >= 0 ? '가짜 보임' : '조용함') : windOf(s) ? `강풍 ${windOf(s) < 0 ? '◀' : '▶'}${Math.abs(windOf(s))}` : brokenOf(s) ? `${DEVICE[brokenOf(s)]} 고장` : '날씨 맑음') : '');
@@ -270,9 +272,10 @@ function report(s) {
   return `<dl class="report">${tile('비킨 비행기', `${sum(t.cleared)}대`, who(t.cleared))}${tile('내린 커피', `${sum(t.coffee)}잔`, who(t.coffee))}${tile('가장 기운 때', t.lean ? `${t.lean}칸` : '수평', t.lean >= C.tiltCrash ? '추락' : t.lean === C.tiltCrash - 1 ? (s.result.win ? '아슬아슬' : '위험') : t.lean ? '안정적' : '완벽해요')}${s.result.win ? tile('남은 제동력', spare, spare ? '여유 있게' : '딱 맞춰') : tile('활주로까지', `${runwayOf(s) - s.pos}칸`, `${s.round}라운드`)}</dl>${s.result.win ? '' : todo(s)}`;
 }
 function ending(s) {
+  if (lesson) return lessonEnd();
   const next = s.result.win && AIRPORTS.slice(AIRPORTS.findIndex(a => a.id === s.airport) + 1).find(a => a.open);
   open(`<h2 class="${s.result.win ? 'good' : 'warn'}">${s.result.win ? '착륙 성공' : '이번 비행은 여기까지'}</h2><p>${s.result.text}</p>${report(s)}
-    ${next ? `<button class="btn" data-do="next" data-to="${next.id}">다음은 ${next.name} (${next.level})</button>` : ''}<div class="pair"><button class="btn ${next ? 'quiet' : ''}" data-do="again">${s.result.win ? '한 번 더 날기' : '다시 도전'}</button><button class="btn quiet" data-do="lobby">공항·역할 바꾸기</button></div>`, true);
+    ${next ? `<button class="btn" data-do="next" data-to="${next.id}">다음은 ${next.name} (${next.level})</button>` : ''}<div class="pair"><button class="btn ${next ? 'quiet' : ''}" data-do="again">${s.result.win ? '한 번 더 날기' : '다시 도전'}</button><button class="btn quiet" data-do="lobby">${solo ? '첫 화면으로' : '공항·역할 바꾸기'}</button></div>`, true);
   sheet.className = 'clear';
 }
 const CHEAT = `<dl class="cheat">
@@ -288,29 +291,81 @@ const help = () => { const s = now()?.game || {}; open(`<h2>이럴 땐 여기에
   <div><h3>착륙하려면</h3><p>마지막 라운드를 활주로에서 시작해야 해요. 끝날 때 다른 비행기가 없고, 수평이고, 바퀴와 날개가 끝났고, 엔진 합이 제동력 이하면 성공이에요.</p></div>
   <button class="btn" data-do="close">닫기</button>`); };
 
-/* ---------- 연습 라운드 ---------- */
-function startLesson() {
+/* ---------- 혼자 해보기 ---------- */
+// 연습은 내가 먼저 놓는 라운드에서 시작한다. dice: [기장, 부기장]의 눈, mate: 내가 하나 놓을 때마다 옆자리가 놓는 [칸, 주사위]
+const LESSONS = [
+  { name: '기본 조작', about: '기울기, 엔진, 커피, 무전', seat: 0, start: { layout: [0, 0, 1, 0, 1, 0, 1] },
+    dice: [[4, 3, 6, 3], [3, 4, 2, 5]], mate: [['axis', 0], ['engine', 1], ['flap0', 2], ['coffee', 3]], steps: [
+      { title: '목표: 고양이섬에 착륙하기', why: '7라운드 안에 6칸 앞 활주로로 가서, 수평으로 내려요.', todo: '나는 기장이에요. 한 라운드만 해 봐요.' },
+      { die: 0, from: 4, v: 4, slot: 'axis', why: '나와 솜사탕의 눈이 비슷하면 수평! 3칸 기울면 추락해요.' },
+      { die: 1, from: 3, v: 3, slot: 'engine', why: '이제 앞으로 가요. 둘의 합이 5~8이면 1칸!' },
+      { die: 2, from: 6, v: 6, slot: 'coffee', cell: 2, why: '2번 칸을 비행기가 막았어요. 무전에 2를 놓아야 비키는데, 2가 없네요. 커피로 만들어요!' },
+      { die: 3, from: 3, v: 2, slot: 'radio0', cell: 2, why: '커피 1잔으로 3을 2로! 무전에 놓으면 2번 칸 비행기가 비켜요.' },
+    ], end: ['길이 열렸어요!', '앞을 막던 비행기가 사라졌어요. 이제 이렇게만 기억하면 돼요.'], cheat: true },
+  { name: '브레이크와 착륙', about: '바퀴, 브레이크, 멈추기', seat: 0, start: { layout: [0, 0, 0, 0, 0, 0, 0] }, state: { round: 7, pos: 6, gears: [1, 3, null], flaps: [2, 3, 4], brakes: [2, 4] },
+    dice: [[5, 6, 3, 2], [6, 1, 3, 3]], mate: [['flap3', 0], ['coffee', 1], ['axis', 2], ['engine', 3]], steps: [
+      { title: '목표: 마지막 라운드에 착륙하기', why: '활주로에 도착했어요. 바퀴, 날개, 수평, 브레이크가 모두 맞아야 착륙해요.', todo: '나는 기장이에요. 바퀴와 브레이크를 맡아요.' },
+      { die: 0, from: 5, v: 5, slot: 'gear2', why: '바퀴 하나가 덜 내려왔어요. 5·6 칸에 5를 놓으면 끝!' },
+      { die: 1, from: 6, v: 6, slot: 'brake2', why: '브레이크는 2, 4, 6 순서로 채워요. 6까지 채우면 엔진 합 6까지 멈춰요.' },
+      { die: 2, from: 3, v: 3, slot: 'axis', why: '기운 채 땅에 닿으면 실패해요. 솜사탕과 눈을 맞춰 수평!' },
+      { die: 3, from: 2, v: 2, slot: 'engine', why: '마지막에는 엔진 합이 속도예요. 제동력 6보다 크면 못 멈추니 작은 눈을 놓아요.' },
+    ], end: ['착륙 성공!', '바퀴 3개, 날개 4개, 수평, 엔진 합은 제동력 이하. 이 네 가지가 맞으면 착륙이에요. 길목에 다른 비행기도 없어야 해요.'] },
+  { name: '날개와 부기장', about: '날개로 속도 줄이기', seat: 1, start: { layout: [0, 0, 1, 1, 0, 0, 1] }, state: { round: 2, pos: 1 },
+    dice: [[1, 6, 4, 4], [2, 3, 4, 5]], mate: [['gear0', 0], ['coffee', 1], ['axis', 2], ['engine', 3]], steps: [
+      { title: '목표: 날개로 속도 줄이기', why: '다음 칸을 비행기가 막았어요. 이번에는 딱 1칸만 가야 해요.', todo: '나는 부기장 솜사탕이에요. 날개를 맡아요.' },
+      { die: 0, from: 2, v: 2, slot: 'flap0', why: '날개는 왼쪽부터 펴요. 하나 펼 때마다 1칸만 가는 범위가 1씩 늘어요.' },
+      { die: 1, from: 3, v: 3, slot: 'flap1', why: '하나 더! 이제 엔진 합 10까지는 1칸만 가요.' },
+      { die: 2, from: 4, v: 4, slot: 'axis', why: '매 라운드 꼭 놓는 칸이에요. 누룽지와 비슷한 눈으로 수평!' },
+      { die: 3, from: 5, v: 5, slot: 'engine', why: '날개가 없었다면 합 9는 2칸이라 부딪혀요. 지금은 5도 괜찮아요.' },
+    ], end: ['딱 1칸만 갔어요!', '엔진 합이 9였지만 날개 덕분에 부딪히지 않았어요. 착륙하려면 날개 4개를 모두 펴야 해요.'] },
+];
+function practice() {
+  open(`<h2>혼자 해보기</h2><h3>따라 하는 연습</h3>
+    ${LESSONS.map((l, i) => `<button class="btn quiet two" data-do="lesson" data-n="${i}"><b>${i + 1}. ${l.name}</b><span>${l.about}</span></button>`).join('')}
+    <h3>컴퓨터와 끝까지 날기</h3><p class="small">${airportName(port)}에서 착륙까지 한 판. 공항은 첫 화면에서 골라요.</p>
+    <div class="pair"><button class="btn" data-do="solo" data-seat="0">기장으로</button><button class="btn" data-do="solo" data-seat="1">부기장으로</button></div>
+    <button class="link" data-do="close">닫기</button>`);
+}
+function startLesson(n) {
+  const l = LESSONS[n];
   leave(false); history.replaceState(null, '', '/');
-  lesson = { game: newGame({ layout: [0, 0, 1, 0, 1, 0, 1] }), n: 0, mate: [['axis', 0], ['engine', 1], ['flap0', 2], ['coffee', 3]], steps: [
-    { title: '목표: 고양이섬에 착륙하기', why: '7라운드 안에 6칸 앞 활주로로 가서, 수평으로 내려요.', todo: '나는 기장이에요. 한 라운드만 해 봐요.' },
-    { die: 0, from: 4, v: 4, slot: 'axis', why: '나와 솜사탕의 눈이 비슷하면 수평! 3칸 기울면 추락해요.' },
-    { die: 1, from: 3, v: 3, slot: 'engine', why: '이제 앞으로 가요. 둘의 합이 5~8이면 1칸!' },
-    { die: 2, from: 6, v: 6, slot: 'coffee', cell: 2, why: '2번 칸을 비행기가 막았어요. 무전에 2를 놓아야 비키는데, 2가 없네요. 커피로 만들어요!' },
-    { die: 3, from: 3, v: 2, slot: 'radio0', cell: 2, why: '커피 1잔으로 3을 2로! 무전에 놓으면 2번 칸 비행기가 비켜요.' },
-  ] };
+  lesson = { ...l, id: n, n: 0, mate: [...l.mate], game: { ...newGame(l.start), ...structuredClone(l.state || {}) } };
   render();
 }
 function lessonMove(action) {
   const l = lesson;
-  l.game = act(l.game, 0, action); l.n++; sel = null; l.hold = true;
+  l.game = act(l.game, l.seat, action); l.n++; sel = null;
   render();
   setTimeout(() => {
     if (lesson !== l) return;
     const [slot, id] = l.mate.shift();
-    l.game = act(l.game, 1, { die: id, slot }); render();
-    if (l.game.phase === 'brief') setTimeout(() => lesson === l && open(`<h2>길이 열렸어요!</h2><p>앞을 막던 비행기가 사라졌어요. 이제 이렇게만 기억하면 돼요.</p>${CHEAT}
-      <button class="btn" data-do="create">방 만들고 초대하기</button><button class="btn quiet" data-do="leave">첫 화면으로</button>`, true), 1200);
+    l.game = act(l.game, 1 - l.seat, { die: id, slot }); render();
+    if (l.game.phase === 'brief') setTimeout(() => lesson === l && lessonEnd(), 1200); // 착륙했으면 착륙 장면이 끝난 뒤 ending()이 부른다
   }, 1100);
+}
+function lessonEnd() {
+  const { id, end, cheat } = lesson, next = LESSONS[id + 1];
+  open(`<h2>${end[0]}</h2><p>${end[1]}</p>${cheat ? CHEAT : ''}
+    ${next ? `<button class="btn" data-do="lesson" data-n="${id + 1}">다음 연습: ${next.name}</button>` : '<button class="btn" data-do="practice">컴퓨터와 끝까지 날기</button>'}
+    <div class="pair"><button class="btn quiet" data-do="create">방 만들기</button><button class="btn quiet" data-do="leave">첫 화면으로</button></div>`, true);
+  if (lesson.game.phase === 'over') sheet.className = 'clear';
+}
+
+// 혼자 날 때는 옆자리와 말할 수 없으니, 가짜 비행기는 둘 다 아는 것으로 한다
+const told = (s, seat) => s.event?.ghost === undefined ? s : { ...s, event: { ...s.event, seer: seat } };
+function startSolo(id, seat) {
+  leave(false); history.replaceState(null, '', '/');
+  solo = { seat }; soloMove(newGame({ airport: id }));
+}
+function soloMove(game) {
+  const bot = 1 - solo.seat;
+  solo.game = game.phase === 'brief' && !game.ready[bot] ? ready(game, bot) : game;
+  store(sessionStorage, 'solo', solo); sel = null; render(); botTurn();
+}
+function botTurn() {
+  const me = solo, { game: s, seat } = me, bot = 1 - seat;
+  if (s.phase !== 'place' || s.turn !== bot) return;
+  setTimeout(() => { if (solo === me && me.game === s) soloMove(act(s, bot, choose(view(s.event?.ghost === undefined ? s : { ...s, event: null }, bot), bot))); }, s.last ? 1300 : 1900);
 }
 
 /* ---------- 입력 ---------- */
@@ -320,28 +375,29 @@ const DO = {
   sound: () => { quiet = !quiet; toast(quiet ? '소리를 껐어요' : '소리를 켰어요'); store(localStorage, 'quiet', quiet); mute(quiet); render(); },
   create: guard(async () => { if (making) return; making = true; try { enter(await api('/api/rooms', { airport: port })); } finally { making = false; } }),
   resume: guard(async () => join(store(localStorage, 'seat')?.code)),
-  lesson: startLesson,
+  practice: () => { if (lesson) leave(); practice(); }, lesson: b => startLesson(+b.dataset.n), solo: b => startSolo(port, +b.dataset.seat),
   share: async () => {
     const url = `${location.origin}/?room=${net.code}`;
     try { if (navigator.share) return await navigator.share({ title: '안개 속 활주로', text: `${net.code}번 방에서 기다릴게요`, url }); await navigator.clipboard.writeText(url); toast('초대 링크를 복사했어요'); }
     catch (e) { if (e.name !== 'AbortError') toast(`방 번호 ${net.code}를 알려 주세요`); }
   },
   swap: () => { sheet.hidden = true; send({ type: 'swap' }); },
-  lobby: () => { sheet.hidden = true; send({ type: 'lobby' }); },
-  next: b => send({ type: 'again', airport: b.dataset.to }),
-  start: () => send({ type: 'start' }), again: () => send({ type: 'again' }),
+  lobby: () => { if (solo) return leave(); sheet.hidden = true; send({ type: 'lobby' }); },
+  next: b => solo ? startSolo(b.dataset.to, solo.seat) : send({ type: 'again', airport: b.dataset.to }),
+  start: () => send({ type: 'start' }), again: () => solo ? startSolo(solo.game.airport, solo.seat) : send({ type: 'again' }),
   ready: () => {
-    if (lesson) { if (lesson.n) return; lesson.game = ready(ready(lesson.game, 0), 1); lesson.game.dice = [[4, 3, 6, 3], [3, 4, 2, 5]].map(a => a.map((v, id) => ({ id, v }))); lesson.n = 1; return render(); }
+    if (solo) return soloMove(ready(solo.game, solo.seat));
+    if (lesson) { if (lesson.n) return; lesson.game = ready(ready(lesson.game, 0), 1); lesson.game.dice = lesson.dice.map(a => a.map((v, id) => ({ id, v }))); lesson.n = 1; return render(); }
     const { game, seat } = net.msg; send({ type: 'ready', on: !game.ready[seat], round: game.round });
   },
   confirm: () => {
     if (!sel?.slot) return;
     const action = { die: sel.die, slot: sel.slot, delta: sel.delta };
-    lesson ? lessonMove(action) : send({ type: 'act', seq: net.msg.game.seq, action });
+    lesson ? lessonMove(action) : solo ? soloMove(act(solo.game, solo.seat, action)) : send({ type: 'act', seq: net.msg.game.seq, action });
   },
-  drop: () => send({ type: 'act', seq: net.msg.game.seq, action: { die: sel.die, slot: 'drop', delta: 0 } }),
+  drop: () => { const action = { die: sel.die, slot: 'drop', delta: 0 }; solo ? soloMove(act(solo.game, solo.seat, action)) : send({ type: 'act', seq: net.msg.game.seq, action }); },
   help, close: () => { sheet.hidden = true; if (now()?.game?.phase === 'over') ending(now().game); },
-  menu: () => lesson ? leave() : open(`<h2>${net.code}번 방</h2><p>나가도 자리는 그대로 남아요. 방 번호로 다시 들어오면 이어서 할 수 있어요.</p><button class="btn" data-do="close">계속하기</button><button class="btn quiet" data-do="share">초대 링크 보내기</button><button class="btn quiet" data-do="leave">첫 화면으로 나가기</button>`),
+  menu: () => lesson ? leave() : solo ? open(`<h2>그만 날까요?</h2><p>나가면 이번 비행은 사라져요.</p><button class="btn" data-do="close">계속하기</button><button class="btn quiet" data-do="leave">첫 화면으로 나가기</button>`) : open(`<h2>${net.code}번 방</h2><p>나가도 자리는 그대로 남아요. 방 번호로 다시 들어오면 이어서 할 수 있어요.</p><button class="btn" data-do="close">계속하기</button><button class="btn quiet" data-do="share">초대 링크 보내기</button><button class="btn quiet" data-do="leave">첫 화면으로 나가기</button>`),
   leave: () => leave(),
 };
 async function join(code) {
@@ -381,6 +437,8 @@ watchSway(roll => { // 오른쪽이 내려가면 음수. 한 칸이 20도
 });
 
 const room = new URLSearchParams(location.search).get('room'), seatNow = store(sessionStorage, 'seat');
+const flying = store(sessionStorage, 'solo');
 if (room && seatNow?.code === room) enter(seatNow);
+else if (!room && flying?.game) { solo = flying; render(); botTurn(); }
 else { render(); if (room) guard(join)(room).then(() => { if (!net) history.replaceState(null, '', '/'); }); }
 window.booted = true; try { sessionStorage.removeItem('retry'); } catch { /* 저장소를 못 쓰는 창 */ }

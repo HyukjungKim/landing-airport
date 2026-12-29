@@ -4,7 +4,7 @@
 
 - 로그인 없이 방 번호 6자리로 들어갑니다. 연결이 끊겨도 같은 자리로 돌아오고, 다른 폰에서 방 번호를 넣으면 끊긴 자리를 이어받습니다.
 - 상대의 남은 주사위 눈은 서버가 보내지 않습니다. 개수만 보냅니다.
-- 혼자 하는 연습 라운드가 있습니다.
+- 혼자 해볼 수 있습니다: 따라 하는 연습 세 가지(기본 조작, 브레이크와 착륙, 날개와 부기장)와, 컴퓨터가 옆자리를 맡는 한 판.
 
 ## 실행
 
@@ -14,7 +14,7 @@ npm run dev      # http://localhost:8787
 npm test         # 규칙과 봇 테스트
 npm run bot      # 자동 플레이 1,000판: 성공률과 실패 원인
 npm run e2e      # 브라우저 2개로 착륙과 재접속까지 (dev 서버를 켠 상태에서)
-node test/lesson.mjs  # 연습 라운드
+node test/lesson.mjs  # 연습 세 가지와 컴퓨터와 끝까지 날기
 node test/mixed.mjs   # 배포 중 파일이 섞였을 때 복구
 node test/sound.mjs   # 소리가 나고 꺼지는지, 효과음마다 크기가 알맞은지
 npm run deploy   # Cloudflare Workers에 배포
@@ -35,7 +35,8 @@ npm run deploy   # Cloudflare Workers에 배포
 | `public/sound.js` | 배경음과 효과음. 녹음 없이 합성한다 |
 | `public/flight.js` | 비행기의 흔들림 (돌풍 + spring-damper). 세기는 `config.js`의 `FLIGHT` |
 | `worker.js` | 방 서버 (Durable Object). 2주 동안 쓰지 않은 방은 지움 |
-| `bot/` | 자동 플레이 봇, 깰 수 없는 배치 검사, 보고서 |
+| `public/bot.js` | 자동 플레이 봇. 혼자 날 때 옆자리를 맡는다 |
+| `bot/` | 봇끼리 여러 판 돌리기, 깰 수 없는 배치 검사, 보고서 |
 
 ## 규칙에서 정해 둔 것
 
