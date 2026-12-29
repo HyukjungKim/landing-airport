@@ -2,7 +2,7 @@ import { AIRPORTS, CONFIG as C, PEOPLE } from './config.js';
 import { act, brakePower, canDrop, checklist, limits, newGame, preview, radioCell, ready, slotsFor, brokenOf, roundsOf, runwayOf, windOf } from './engine.js';
 import { haunt, mute, omen, wake } from './sound.js';
 import { DEVICE, WHY, advice, alertOf } from './advice.js';
-import { attitude, badge, cup, die, frameArt, navArt, synoptic } from './art.js';
+import { attitude, badge, cup, die, cockpitArt, navArt, synoptic } from './art.js';
 import { mountSky, setSky, watchSway } from './sky.js';
 
 const $ = (q, el = document) => el.querySelector(q), app = $('#app'), sheet = $('#sheet');
@@ -18,7 +18,7 @@ let lesson = null; // 연습 라운드
 let sel = null; // { die, delta, slot }
 let overSeen = false, lastOmen = 0;
 let quiet = store(localStorage, 'quiet') === true; mute(quiet);
-const WINDOW = `<div class="glass">${frameArt}</div>`;
+const WINDOW = `<div class="glass">${cockpitArt(0)}</div>`;
 const now = () => lesson ? { game: lesson.game, seat: 0, here: [true, true] } : net?.msg;
 
 /* ---------- 연결 ---------- */
@@ -109,7 +109,7 @@ function lobby({ seat, here, joined, code, airport: id }) {
 const lessonStep = () => lesson && lesson.steps[lesson.n];
 function frame() {
   if ($('.game')) return;
-  app.innerHTML = `<main class="game"><header class="bar"></header><div class="glass">${frameArt}<div class="lamps"></div></div><div class="nav"></div><div class="news" aria-live="polite"></div>
+  app.innerHTML = `<main class="game"><header class="bar"></header><div class="glass">${cockpitArt(now().seat)}<div class="lamps"></div></div><div class="nav"></div><div class="news" aria-live="polite"></div>
     <section class="deck" aria-label="조종석 계기판">
       <div class="line duo"><div class="group c0" data-g="axis0"></div><div class="dial" id="tilt"></div><div class="group c1" data-g="axis1"></div></div>
       <div class="line duo"><div class="group c0" data-g="engine0"></div><div class="dial" id="engine"></div><div class="group c1" data-g="engine1"></div></div>
@@ -124,7 +124,7 @@ function slot(id, { v, who, label, mine, legal, extra = '' }) {
   const can = mine && legal.includes(id), pick = can && sel?.slot === id;
   const shown = pick ? die(sel.v, 't' + who) : v ? die(v, 't' + who) : brokenOf(m0()) === id.replace(/\d$/, '') ? '고장' : label;
   const out = !v && brokenOf(m0()) === id.replace(/\d$/, '');
-  return `<button class="slot ${out ? 'out' : ''} ${v ? 'full' : ''} ${pick ? 'pick ghost' : can ? 'can' : ''}" ${can ? `data-slot="${id}"` : 'disabled'} aria-label="${extra} ${v ? `${v} 놓임` : can ? '놓을 수 있음' : '비어 있음'}">${shown}</button>`;
+  return `<button class="slot k-${id.replace(/\d$/, '')} ${out ? 'out' : ''} ${v ? 'full' : ''} ${pick ? 'pick ghost' : can ? 'can' : ''}" ${can ? `data-slot="${id}"` : 'disabled'} aria-label="${extra} ${v ? `${v} 놓임` : can ? '놓을 수 있음' : '비어 있음'}">${shown}</button>`;
 }
 const group = (key, title, inner) => { const why = key.replace(/\d$/, '').replace(/^(gear|flap|brake)s$/, '$1'); $(`[data-g=${key}]`).dataset.why = why; $(`[data-g=${key}]`).innerHTML = `<h3><button data-why="${why}" aria-label="${title} 설명">${title}<i>?</i></button></h3><div class="slots">${inner}</div>`; };
 
@@ -141,7 +141,7 @@ function cockpit({ game: s, seat }, legal) {
   group('radio1', '무전', radio(1, 0) + radio(1, 1));
   group('coffee', `커피 ${s.coffee}잔`, Array.from({ length: C.coffeeMax }, (_, i) => {
     const next = i === s.coffee, can = next && legal.includes('coffee'), pick = can && sel?.slot === 'coffee';
-    return `<button class="slot ${i >= s.coffee && brokenOf(s) === 'coffee' ? 'out' : ''} ${i < s.coffee ? 'full' : ''} ${pick ? 'pick' : can ? 'can' : ''}" ${can ? 'data-slot="coffee"' : 'disabled'} aria-label="커피 ${i + 1}번 자리">${pick ? die(sel.v, 't' + seat) : i < s.coffee ? cup : brokenOf(s) === 'coffee' ? '고장' : '빈 잔'}</button>`;
+    return `<button class="slot k-coffee ${i >= s.coffee && brokenOf(s) === 'coffee' ? 'out' : ''} ${i < s.coffee ? 'full' : ''} ${pick ? 'pick' : can ? 'can' : ''}" ${can ? 'data-slot="coffee"' : 'disabled'} aria-label="커피 ${i + 1}번 자리">${pick ? die(sel.v, 't' + seat) : i < s.coffee ? cup : brokenOf(s) === 'coffee' ? '고장' : '빈 잔'}</button>`;
   }).join(''));
 
   const lean = s.tilt ? `${s.tilt < 0 ? '왼쪽' : '오른쪽'} ${Math.abs(s.tilt)}칸` : '수평';
@@ -209,7 +209,7 @@ function render() {
     $('.nav').innerHTML = navArt(s, sel?.slot?.startsWith('radio') ? radioCell(s, sel.v) : lessonStep()?.cell ?? null, runwayOf(s));
     const lost = s.result && !s.result.win, c = checklist(s), lamp = (on, k, t) => `<i class="${on ? k : ''}">${t}</i>`;
     $('.lamps').innerHTML = lamp(s.planes[s.pos] > 0, 'red', '앞 비행기') + lamp(Math.abs(s.tilt) >= 2, 'red', '기울기') + lamp(!c.gears, 'green', '바퀴 완료') + lamp(!c.flaps, 'green', '날개 완료') + (airport(s.airport).weather ? lamp(windOf(s) || brokenOf(s) || s.event?.ghost !== undefined, spooky ? 'ghost' : 'amber', spooky ? (s.event?.ghost === true ? '가짜 있음' : s.event?.ghost >= 0 ? '가짜 보임' : '조용함') : windOf(s) ? `강풍 ${windOf(s) < 0 ? '◀' : '▶'}${Math.abs(windOf(s))}` : brokenOf(s) ? `${DEVICE[brokenOf(s)]} 고장` : '날씨 맑음') : '');
-    setSky({ pos: s.pos, tilt: s.tilt, planes: s.planes, runway: runwayOf(s), place: airport(s.airport).scene, fog: airport(s.airport).fog * (s.result?.win ? .25 : 1), alarm: lost ? 1 : 0, gears: C.gears.length - c.gears, flaps: s.flaps.length, landed: !!s.result?.win, live: true, wind: windOf(s), strike: brokenOf(s) || seen ? s.round : 0 });
+    setSky({ pos: s.pos, tilt: s.tilt, planes: s.planes, runway: runwayOf(s), place: airport(s.airport).scene, fog: airport(s.airport).fog * (s.result?.win ? .25 : 1), alarm: lost ? 1 : 0, gears: C.gears.length - c.gears, flaps: s.flaps.length, landed: !!s.result?.win, live: true, seat: m.seat, wind: windOf(s), strike: brokenOf(s) || seen ? s.round : 0 });
     const news = $('.news'), down = net && !net.up, gone = net && !m.here[1 - m.seat];
     news.className = 'news' + (down || gone ? ' alert' : '');
     const text = down ? '연결이 끊겨 다시 연결하는 중이에요.' : gone ? `${PEOPLE[1 - m.seat].of} 연결이 끊겼어요. 돌아오면 이어서 해요.` : s.last ? said(s.last) : s.phase === 'brief' ? airportName(s.airport) + '에 접근 중' : '주사위를 굴렸어요.';

@@ -22,7 +22,8 @@ float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fr
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y); }
 float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*noise(p); p=mat2(1.6,1.2,-1.2,1.6)*p; a*=.5; } return s; }
 const float MR=.066; // 달의 크기
-const vec3 MOON=vec3(.35,.078,.92);
+uniform float uSide; // 부기장 창에서는 달이 반대쪽 유리에 뜬다
+#define MOON vec3(.35*uSide,.078,.92)
 // 오로라: 출렁이는 커튼 세 겹. 아래쪽은 초록, 위로 갈수록 보라
 vec3 curtain(vec3 d){
   vec3 s=vec3(0.); vec2 q=d.xy/max(d.z,.2);
@@ -148,7 +149,7 @@ float mainH(vec2 p,float len,float y){
 }
 float landH(vec2 p,vec4 k,float i,float len,float y){ return i<.5?mainH(p,len,y):isleH(p,k,y); }
 vec3 landColor(vec3 P,vec3 N,vec3 d,float i,float t){
-  const vec3 K=vec3(.66,.66,.35); float up=N.y;
+  vec3 K=vec3(.66*uSide,.66,.35); float up=N.y;
   float strata=.78+.44*noise(vec2(P.y*2.6+noise(P.xz*.3)*2.2,P.x*.12));
   vec3 rock=mix(vec3(.115,.118,.125),vec3(.235,.225,.215),noise(P.xz*.8+P.y*.9))*strata;
   vec3 wood=mix(vec3(.020,.045,.034),vec3(.070,.110,.062),noise(P.xz*2.1)*noise(P.xz*.5+4.)*1.7);
@@ -376,7 +377,7 @@ let loc, shown = [], prev = 0, scale = 1, slow = 0, queued = false;
 const place = CRUISE.islets.map(([x, z, r, h]) => ({ x, z, r, h, a: 1, wait: 0 }));
 let blowing = false, wind = 0, gusting = 0, strike = 0, bolt = { x: 0, seed: 0, at: -99, next: 3 };
 let shade = { x: 18, z: 70, at: -99, next: 0 };
-let scene = 0, flow = 0, stage = 0, runway = 6, since = 0;
+let scene = 0, right = false, flow = 0, stage = 0, runway = 6, since = 0;
 const distance = () => 330 - 314 * cur.prog ** .75 - cur.land * CRUISE.rollout;
 const length = () => 120 + 30 * cur.prog;
 function reset() { Object.assign(cur, want); CRUISE.islets.forEach(([x, z, r, h], i) => Object.assign(place[i], { x, z, r, h, a: z < distance() - CRUISE.coast - r || Math.abs(x) > 100 ? 1 : 0, wait: 0 })); }
@@ -408,7 +409,7 @@ function setup() {
   gl.linkProgram(pr); gl.useProgram(pr);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.bindAttribLocation(pr, 0, 'a'); gl.vertexAttribPointer(gl.getAttribLocation(pr, 'a'), 2, gl.FLOAT, false, 0, 0);
-  loc = Object.fromEntries(['uRes', 'uTime', 'uRoll', 'uProg', 'uFog', 'uAlarm', 'uSway', 'uFlow', 'uD', 'uLand', 'uI', 'uA', 'uT', 'uPlace', 'uWind', 'uFlash', 'uGust', 'uBolt', 'uShade'].map(n => [n, gl.getUniformLocation(pr, n)]));
+  loc = Object.fromEntries(['uRes', 'uTime', 'uRoll', 'uProg', 'uFog', 'uAlarm', 'uSway', 'uFlow', 'uD', 'uLand', 'uI', 'uA', 'uT', 'uPlace', 'uWind', 'uFlash', 'uGust', 'uBolt', 'uShade', 'uSide'].map(n => [n, gl.getUniformLocation(pr, n)]));
 }
 function draw(ms) {
   queued = false;
@@ -429,7 +430,7 @@ function draw(ms) {
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   gl.viewport(0, 0, w, h);
   gl.uniform2f(loc.uRes, w, h); gl.uniform1f(loc.uTime, still ? 12 : ms / 1000 % 3600); gl.uniform1f(loc.uRoll, flight.roll.x); gl.uniform3f(loc.uSway, flight.yaw.x, flight.pitch.x, flight.heave.x); gl.uniform1f(loc.uProg, cur.prog); gl.uniform1f(loc.uFog, cur.fog); gl.uniform1f(loc.uAlarm, cur.alarm);
-  gl.uniform1f(loc.uPlace, scene);
+  gl.uniform1f(loc.uPlace, scene); gl.uniform1f(loc.uSide, right ? -1 : 1);
   { // 거인: 서서히 나타났다 사라진다. 바다에 선 것은 물과 함께 다가오고, 활주로가 가까우면 활주로 옆 땅에 선다
     const now = ms / 1000, D = distance();
     const rushing = !still && Math.abs(want.prog - cur.prog) > .015; // 빠르게 나아가는 동안에는 나타나지 않는다
@@ -457,7 +458,8 @@ if (gl) {
   document.addEventListener('visibilitychange', plan); addEventListener('resize', plan);
 }
 // 게임 상태를 풍경의 목표값으로 옮긴다
-export function setSky({ pos = 0, tilt = 0, planes = [], fog = 1, alarm = 0, runway: goal = 6, gears = 0, flaps = 0, landed = false, live = false, place: to = 0, wind: blow = 0, strike: hit = 0 }) {
+export function setSky({ pos = 0, tilt = 0, planes = [], fog = 1, alarm = 0, runway: goal = 6, gears = 0, flaps = 0, landed = false, live = false, place: to = 0, wind: blow = 0, strike: hit = 0, seat = 0 }) {
+  right = seat === 1;
   if (blow) wind = blow; else if (gusting < .05) wind = 0;
   scene = to; blowing = !!blow;
   if (hit && hit !== strike) bolt.next = shade.next = 0; // 이번 라운드의 번개가 친다
