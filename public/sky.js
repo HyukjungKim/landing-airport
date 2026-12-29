@@ -1,4 +1,5 @@
 // 조종석 창밖 풍경. WebGL 셰이더 하나로 그린다.
+// 거인: raymarched SDF + fBm displacement + ambient occlusion + 붉은 달의 rim light.
 // 비행기: raymarched SDF + smooth union + rim light. 달: maria(어두운 바다), 크레이터, terminator, limb darkening.
 // 섬: heightfield raymarching + ridged multifractal, 경사에 따른 재질(slope-based material), 해안 포말(shoreline foam).
 // 바다: Gerstner 방향파 + Fresnel 반사 + 달빛 specular. 안개: domain-warped fBm + 거리 감쇠. 불빛: bloom 흉내.
@@ -86,6 +87,26 @@ float craft(vec3 p){
   float eng=max(length(e.xy)-er,abs(e.z)-.17); eng=max(eng,-max(length(e.xy)-er+.013,-e.z-.11)); // 속이 빈 엔진
   d=min(d,eng*.85); d=min(d,slab(vec3(ax-.36,p.y+.045,p.z-.13),vec3(.007,.035,.11))*.8);
   return d;
+}
+// 안개 속 거인. 키가 1. raymarched SDF + smooth union + fBm displacement. 해진 두건과 젖은 천을 두른 모습
+float limb(vec3 p,vec3 a,vec3 b,float ra,float rb){ vec3 q=p-a,d=b-a; float h=clamp(dot(q,d)/dot(d,d),0.,1.); return length(q-d*h)-mix(ra,rb,h); }
+float blob(vec3 p,vec3 r){ return (length(p/r)-1.)*min(r.x,min(r.y,r.z)); }
+float giant(vec3 p){
+  float y=clamp(p.y,0.,1.); p.x+=sin(uTime*.33)*.016*y*y; p.z+=.085*y*y; // 앞으로 굽은 등
+  float an=atan(p.z,p.x),low=smoothstep(.62,.0,y);
+  float r=mix(.066,.120,low*low)+.016*smoothstep(.50,.72,y); // 어깨에서 바닥까지 이어진 망토
+  r+=(.25+.75*low)*(.013*sin(an*7.+noise(vec2(an*2.,y*4.))*5.)+.009*sin(an*15.+y*7.)); // 늘어진 주름
+  float d=max(length(p.xz*vec2(1.,1.30))-r,p.y-.735)*.70;
+  d=smin(d,limb(p,vec3(-.070,.742,0.),vec3(.070,.735,0.),.030,.032),.060); // 처진 어깨
+  vec3 h=p-vec3(.006,.885,.035); h.xy=mat2(.985,.17,-.17,.985)*h.xy; // 기울어진 머리
+  float hood=blob(h,vec3(.056,.080,.064)); hood=smin(hood,limb(h,vec3(0.,.05,-.03),vec3(0.,-.12,-.035),.026,.068),.045);
+  hood=max(hood,-blob(h-vec3(0.,-.012,.050),vec3(.036,.056,.050))); d=smin(d,hood,.030); // 두건 속은 비어 있다
+  for(int i=0;i<2;i++){ float g=i==0?-1.:1.,u=i==0?0.:.045; // 땅에 끌릴 듯 긴 팔과 손가락
+    vec3 A=vec3(g*.080,.735,0.),B=vec3(g*(.122+u*.5),.530+u*.6,.020),C=vec3(g*(.124+u),.325+u,.060+u);
+    d=smin(d,limb(p,A,B,.026,.022),.040); d=smin(d,limb(p,B,C,.022,.0085),.020);
+    for(int j=0;j<3;j++){ float f=float(j)-1.; vec3 K=C+vec3(f*.012,-.060,.010); d=smin(d,limb(p,C,K,.0085,.0060),.008); d=smin(d,limb(p,K,K+vec3(f*.009,-.066,-.012),.0055,.0016),.004); } }
+  float rag=noise(vec2(an*5.+p.x*20.,p.y*17.))*.55+noise(vec2(an*11.+4.,p.y*38.))*.45; // 해진 천의 결
+  return d-(rag-.5)*mix(.009,.030,low);
 }
 // 섬 지형. 좌표는 (가로, 활주로 입구에서의 거리)
 float ridge(vec2 p){ float a=.5,s=0.,w=1.; for(int i=0;i<3;i++){ float n=1.-abs(noise(p)*2.-1.); n*=n*w; w=clamp(n*1.8,0.,1.); s+=a*n; p=mat2(1.7,1.1,-1.1,1.7)*p+3.7; a*=.5; } return s*1.25; }
@@ -183,6 +204,9 @@ void main(){
     // 섬과 활주로
     vec2 lp=vec2(w.x,w.y-D); float me=mainEdge(lp,len),aw=.25+t*.012,in1=smoothstep(aw,-aw,me),shore=me;
     for(int i=0;i<7;i++){ vec4 k=uI[i]; if(uA[i]<.02||abs(w.x-k.x)>k.z*1.7||abs(w.y-k.y)>k.z*1.7) continue; vec2 sd=seed(float(i+1)); float c=(coast(w-k.xy+sd,vec4(sd,k.zw))-1.)*k.z; shore=min(shore,mix(9.,c,uA[i])); }
+    if(HAUNT&&uShade.w>.02&&uShade.y<D-30.){ // 거인의 다리에 부딪는 물결과 물에 비친 모습
+      vec2 g=w-uShade.xy; shore=min(shore,mix(9.,length(g)-uShade.z*.125,uShade.w)); float up=(uShade.y/w.y-1.)*alt/uShade.z,sx=(w.x*uShade.y/w.y-uShade.x)/uShade.z+n.x*(.35+up*1.6);
+      col*=1.-.72*uShade.w*step(0.,up)*smoothstep(1.,.15,up)*smoothstep(mix(.15,.09,smoothstep(0.,.8,up)),.02,abs(sx)); }
     float fn=noise(lp*1.7+vec2(uTime*.25,-uTime*.2)),roll=sin(shore*1.5+uTime*1.15+noise(lp*.3)*5.);
     float foam=smoothstep(4.2,.0,shore)*smoothstep(-1.2,.2,shore)*smoothstep(.15,.95,roll*.45+fn*.75)+smoothstep(.9+aw,.0,abs(shore))*(.35+.55*fn);
     col=mix(col,vec3(.06,.125,.135),smoothstep(6.,0.,shore)*.45); // 얕은 물
@@ -243,6 +267,25 @@ void main(){
   if(HAUNT){ // 버려진 관제탑. 창 하나만 붉다
     float zz=D+len*.40; vec2 e=rd.xy/rd.z*zz-vec2(-17.,-alt); e.x+=e.y*.045; float w=e.y<11.?.95:e.y<11.8?2.3:e.y<14.4?1.75+(e.y-11.8)*.22:2.5; float aa=zz*.003,m=smoothstep(w+aa,w-aa,abs(e.x))*step(0.,e.y)*step(e.y,14.9)+smoothstep(.06+aa,.06,abs(e.x-.7))*step(14.9,e.y)*step(e.y,18.5);
     if(m>0.&&zz<t+20.){ float pane=step(11.9,e.y)*step(e.y,14.1)*step(.14,fract(e.x*.9)); vec3 c=vec3(.050,.052,.050)*(.7+.6*noise(e*2.3))*(.75+.35*smoothstep(-w,w,e.x)); c=mix(c,vec3(.016,.022,.022),pane); c+=vec3(.75,.10,.04)*pane*step(.55,e.x)*step(e.x,1.7)*(.55+.45*noise(vec2(uTime*1.1,2.))); col=mix(col,c,min(m,1.)); t=min(t,zz); veil=0.; } }
+  if(HAUNT&&uShade.w>.004){
+    float H=uShade.z; vec3 o=vec3(-uShade.x,alt,-uShade.y)/H; o.x*=1.; float Y=(uShade.x<0.?.45:-.45),cy=cos(Y),sy=sin(Y); // 우리 쪽을 비스듬히 바라본다
+    vec3 c0=vec3(0.,.48,0.),oc=o-c0; float bb=dot(oc,rd),cc=dot(oc,oc)-.33,hh=bb*bb-cc;
+    if(hh>0.){
+      mat3 M=mat3(cy,0.,sy,0.,1.,0.,sy,0.,-cy); // 얼굴(+z)이 카메라를 향하게 돌린다
+      vec3 ro=M*o,d=M*rd; float q=max(-bb-sqrt(hh),0.),q1=-bb+sqrt(hh),near=1.,qn=q,ap=1.5/uRes.x*uShade.y/H;
+      for(int j=0;j<56;j++){ vec3 P=ro+d*q; float e=giant(P); if(e<near){ near=e; qn=q; } if(e<ap*.3||q>q1) break; q+=max(e*.72,.0025); }
+      float cov=(1.-smoothstep(ap*.2,ap*1.3,near))*step(qn*H,t+3.); vec3 P=ro+d*qn; cov*=smoothstep(-.015,.03,P.y);
+      if(cov>0.){
+        vec2 E=vec2(max(ap*.7,.0035),0.); vec3 N=normalize(vec3(giant(P+E.xyy)-giant(P-E.xyy),giant(P+E.yxy)-giant(P-E.yxy),giant(P+E.yyx)-giant(P-E.yyx))+1e-6);
+        vec3 K=M*normalize(MOON),U=vec3(0.,1.,0.); float ao=clamp(giant(P+N*.05)/.05,0.,1.)*clamp(giant(P+N*.014)/.014*.6+.4,0.,1.);
+        float cloth=noise(vec2(atan(P.z,P.x)*9.,P.y*46.))*.5+noise(P.xy*95.)*.5,wet=smoothstep(.42,.05,P.y);
+        vec3 al=mix(vec3(.060,.062,.056),vec3(.115,.108,.092),cloth)*mix(1.,.55,wet); // 바래고 젖은 천
+        float fre=pow(1.-max(dot(N,-d),0.),2.6),back=smoothstep(-.35,.75,dot(N,K));
+        vec3 c=al*(vec3(.52,.62,.56)*(.35+.65*max(dot(N,normalize(vec3(-.35,.75,.55))),0.))*ao); // 안개에 퍼진 차가운 빛
+        c+=vec3(.95,.23,.11)*fre*back*.62*(.45+.55*ao); // 붉은 달이 만드는 테두리 빛
+        c+=vec3(.40,.46,.44)*pow(max(dot(reflect(d,N),normalize(vec3(-.2,.8,.5))),0.),22.)*wet*.35;
+        col=mix(col,c,cov*uShade.w); t=mix(t,qn*H,step(.5,cov*uShade.w)); veil=.40*cov*uShade.w; }
+    } }
   // 안개
   float low=exp(-max(rd.y,0.)*mix(7.,16.,uProg));
   float f=(1.-exp(-min(t,420.)*dens))*low;
@@ -256,13 +299,6 @@ void main(){
   if(MARKET) fogc*=vec3(1.16,.94,.84); if(NIGHT) fogc*=vec3(.50,.56,.68); if(CANYON) fogc*=vec3(1.18,1.02,.76); if(STORM) fogc=fogc*vec3(.62,.70,.74)+vec3(.20,.23,.30)*uFlash; if(AURORA) fogc=fogc*vec3(.42,.62,.68)+vec3(0.,.035,.022);
   fogc+=lamp*.30*exp(-length((rd.xy/rd.z-vec2(0.,-alt/D))*vec2(1.,1.7))*9.)*mix(.6,.35,uProg);
   col=mix(col,fogc*.72,f*(1.-.55*veil));
-  if(HAUNT&&uShade.w>.004){ // 안개 속 바다에 무언가 서 있다. 서서히 나타났다 서서히 사라진다
-    vec2 e=(rd.xy/rd.z*uShade.y-vec2(uShade.x,-alt))/uShade.z; e.x+=sin(e.y*3.+uTime*.35)*.012; float ax=abs(e.x);
-    float d=length((e-vec2(.012,.90))/vec2(.052,.078))-1.; d*=.055;
-    d=smin(d,max(ax-mix(.075,.125,smoothstep(.0,.74,e.y))*smoothstep(.86,.74,e.y),e.y-.86),.035); // 몸과 어깨
-    d=min(d,max(abs(ax-.150-.02*sin(e.y*5.))-.018,max(e.y-.74,.20-e.y))); // 지나치게 긴 팔
-    float m=smoothstep(.030,-.012,d)*step(0.,e.y)*smoothstep(.0,.22,e.y+.05*mist);
-    col=mix(col,col*.16,m*uShade.w*(.55+.35*mist)); vec2 y=vec2(ax-.020,e.y-.905); col+=vec3(.55,.62,.50)*exp(-dot(y,y)*60000.)*uShade.w*.55; }
   // 활주로 불빛
   vec3 L=vec3(0.); float px=1.6/uRes.x;
   for(int i=0;i<13;i++) for(int k=0;k<2;k++){
@@ -394,11 +430,14 @@ function draw(ms) {
   gl.viewport(0, 0, w, h);
   gl.uniform2f(loc.uRes, w, h); gl.uniform1f(loc.uTime, still ? 12 : ms / 1000 % 3600); gl.uniform1f(loc.uRoll, flight.roll.x); gl.uniform3f(loc.uSway, flight.yaw.x, flight.pitch.x, flight.heave.x); gl.uniform1f(loc.uProg, cur.prog); gl.uniform1f(loc.uFog, cur.fog); gl.uniform1f(loc.uAlarm, cur.alarm);
   gl.uniform1f(loc.uPlace, scene);
-  { // 바다에 선 그림자: 6초에 걸쳐 나타났다 사라지고, 다음에는 다른 곳에 선다
-    const now = ms / 1000;
-    if (scene === 6 && now > shade.next) { const side = Math.random() < .5 ? -1 : 1, z = Math.min(95, Math.max(48, distance() * .55)); shade = { x: side * z * (.16 + Math.random() * .24), z, at: now, next: now + 17 + Math.random() * 14 }; }
-    const age = still ? 3 : now - shade.at, on = age > 0 && age < 7 ? Math.sin(Math.PI * age / 7) ** 2 : 0;
-    gl.uniform4f(loc.uShade, shade.x, shade.z, shade.z * .25, scene === 6 && !cur.land ? on : 0);
+  { // 거인: 서서히 나타났다 사라진다. 바다에 선 것은 물과 함께 다가오고, 활주로가 가까우면 활주로 옆 땅에 선다
+    const now = ms / 1000, D = distance();
+    const rushing = !still && Math.abs(want.prog - cur.prog) > .015; // 빠르게 나아가는 동안에는 나타나지 않는다
+    if (scene === 6 && !rushing && now > shade.next) { const side = Math.random() < .5 ? -1 : 1, land = D < 128; shade = { land, x: side * (land ? 14 : 15 + Math.random() * 9), z: land ? D + 26 : Math.min(112, D - 46), at: now, next: now + 20 + Math.random() * 14, flow }; shade.from = shade.z; }
+    const age = now - shade.at, on = still ? 1 : age > 0 && age < 8 ? Math.min(1, Math.sin(Math.PI * age / 8) * 1.5) ** 1.5 : 0;
+    if (shade.land) shade.z = D + 26; else if (!still) shade.z = shade.from - (flow - shade.flow);
+    if (!still && shade.z < 26 && now - shade.at < 8) shade.next = Math.min(shade.next, now + 4); // 제대로 보이기 전에 지나쳤으면 곧 다시
+    gl.uniform4f(loc.uShade, shade.x, shade.z, 19, scene === 6 && !cur.land ? on * Math.max(0, Math.min(1, (shade.z - 26) / 14)) : 0);
   }
   { // 번개는 5~12초에 한 번만, 한 번 밝아졌다 부드럽게 사라진다. 눈이 부시지 않게 깜빡이지는 않는다
     const now = ms / 1000; gusting += ((blowing ? 1 : 0) - gusting) * k;
