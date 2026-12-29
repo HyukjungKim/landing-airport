@@ -7,6 +7,7 @@
 .bar { padding-inline: 20px; gap: 16px; } .bar b { font-size: 19px; } .pips { gap: 6px; } .pips i { flex-basis: 24px; height: 7px; }
 .group h3 { font-size: 15px; } .cs h3 { font-size: 16px; } .group h3 i { font-size: 11px; width: 16px; line-height: 15px; }
 .slot { font-size: 18px; } .slot.out { font-size: 16px; } .slot .die { height: min(88%, 58px); } .slot svg:not(.die) { height: min(88%, 42px); }
+.gauge { inset: 0 3%; font-size: 14px; padding-block: 3px 8px; align-content: center; grid-template-rows: auto auto minmax(0, 44px); row-gap: 2px; } .gauge p { font-size: 15px; } .gauge i { font-size: 16px; }
 .craft b { font-size: 17px; } .lamps i { font-size: 14px; line-height: 22px; }
 .who, .todo { font-size: 16px; } .who .die { width: 24px; height: 24px; } .say, .tip, .coach { font-size: 17px; line-height: 1.45; } .brief h2 { font-size: 22px; } .step { font-size: 15px; } .step button { width: 50px; height: 50px; }
 .hand { gap: 14px; } .hand .d { width: 64px; height: 64px; border-radius: 11px; }
@@ -56,7 +57,6 @@
   .line.duo { grid-template-columns: clamp(60px, 6.4vw, 130px) minmax(0, 1fr) clamp(60px, 6.4vw, 130px); }
 
   .k-gear, .k-radio { aspect-ratio: 1; align-self: center; max-height: 100%; } /* 길쭉해지지 않고 둥글게 */
-  #engine > svg { inset: 0 3%; width: 94%; }
 
   .tray { height: auto; min-height: 0; display: flex; flex-direction: column; gap: clamp(6px, 1.1dvh, 14px); padding: 10px 20px 14px; border-top: 0; overflow-y: auto; }
   .tray > .btn { margin-top: auto; flex: none; } .hand { min-height: 0; } .say { min-height: 0; flex: 1 1 auto; }
@@ -67,6 +67,7 @@
 @media (min-width: 900px) and (orientation: landscape) and (max-height: 760px) {
   .bar { padding-block: 3px; } .icon { min-height: 34px; } .lamps i { font-size: 13px; line-height: 18px; }
   .group h3 { font-size: 13px; } .cs h3 { font-size: 14px; } .slot { font-size: 16px; } .craft b { font-size: 15px; }
+  .gauge { font-size: 12px; } .gauge p { font-size: 13px; } .gauge i { font-size: 14px; }
   .hand .d { width: 50px; height: 50px; } .step button { width: 44px; height: 44px; } .step { font-size: 13px; }
   .who { font-size: 14px; min-height: 22px; } .who .die { width: 19px; height: 19px; } .todo { font-size: 14px; }
   .say, .tip, .coach { font-size: 14.5px; line-height: 1.35; } .coach { min-height: 0; padding: 5px 11px; } .brief { gap: 2px; } .brief h2 { font-size: 18px; }

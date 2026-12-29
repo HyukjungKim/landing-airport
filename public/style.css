@@ -66,7 +66,7 @@ h1, h2 { font-weight: 700; line-height: 1.25; text-wrap: balance; letter-spacing
 .news { background: #0b0e12; color: var(--ink); padding: 3px 12px; font-size: 14px; height: 27px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .news.alert { background: #a3302a; color: #fff; }
 
-.deck { padding: 6px 10px; display: grid; grid-template-rows: 1.75fr 1.25fr 1.1fr 1.1fr .75fr; gap: 5px; min-height: 0; background: radial-gradient(120% 46% at 50% 0, #ffb06026, transparent), linear-gradient(#34434b, #202a30); box-shadow: inset 0 7px 9px -6px #000; }
+.deck { padding: 6px 10px; display: grid; grid-template-rows: 1.6fr 1.4fr 1.1fr 1.1fr .75fr; gap: 5px; min-height: 0; background: radial-gradient(120% 46% at 50% 0, #ffb06026, transparent), linear-gradient(#34434b, #202a30); box-shadow: inset 0 7px 9px -6px #000; }
 .line { display: grid; gap: 8px; min-height: 0; }
 .line.duo { grid-template-columns: 66px minmax(0, 1fr) 66px; }
 .line.parts { grid-template-columns: 3fr 4fr; } .line.gearbox { grid-template-columns: 3fr 1.25fr 2.1fr; }
@@ -90,6 +90,15 @@ h1, h2 { font-weight: 700; line-height: 1.25; text-wrap: balance; letter-spacing
 .dial { background: var(--hole); border-radius: 6px; border: 1px solid #45505b; box-shadow: inset 0 2px 8px #000; min-height: 0; position: relative; overflow: hidden; }
 .dial > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .dial text { fill: var(--ink); font: 11.500px "IBM Plex Sans KR", sans-serif; }
+.dial { cursor: help; }
+/* 기준판: 제목, 결과 이름, 숫자 칸 */
+.gauge { position: absolute; inset: 0; padding: 1px 5px 4px; display: grid; grid-template: auto auto minmax(0, 1fr) / repeat(var(--n), minmax(0, 1fr)); font-size: 11px; line-height: 1.3; text-align: center; }
+.gauge p { grid-column: 1 / -1; display: flex; justify-content: space-evenly; color: var(--amber); font-size: 11.5px; white-space: nowrap; } .gauge p :nth-child(2) { color: var(--ink); }
+.gauge b { font-weight: 500; white-space: nowrap; min-width: 0; display: flex; justify-content: center; }
+.gauge i { font-style: normal; font-size: 12px; line-height: 1; display: grid; place-items: center; min-height: 0; background: #39444c; color: #fff; } .gauge i.cut { margin-left: 2px; } .gauge i.on { outline: 3px solid var(--cyan); outline-offset: -1px; z-index: 1; border-radius: 3px; font-weight: 700; }
+.gauge .z-zero { background: #2c5f8a; } .gauge .z-one { background: #357069; } .gauge .z-two, .gauge .z-warn { background: #94560f; } .gauge .z-good { background: #1f7a45; } .gauge .z-bad { background: #a3302a; } .gauge .z-next { background: #14708c; }
+.group.lit h3 button { text-decoration: underline; text-underline-offset: 2px; }
+@media (max-width: 374px) { .gauge { padding-inline: 3px; font-size: 10px; } .gauge p { font-size: 10.5px; } }
 #tilt { display: grid; grid-template-columns: 46% 1fr; }
 #tilt > svg { position: static; min-height: 0; padding: 2px; }
 .craft { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; padding: 2px 4px; text-align: center; } .craft svg { width: 100%; height: 100%; min-height: 0; } .craft b { font-size: 13px; line-height: 1.3; }

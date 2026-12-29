@@ -1,5 +1,6 @@
 import { AIRPORTS, CONFIG as C, CRUISE, PEOPLE } from './config.js';
-import { act, after, brakePower, canDrop, checklist, limits, newGame, preview, radioCell, ready, slotsFor, brokenOf, roundsOf, runwayOf, view, windOf } from './engine.js';
+import { act, after, brakePower, canDrop, checklist, newGame, preview, radioCell, ready, slotsFor, brokenOf, roundsOf, runwayOf, view, windOf } from './engine.js';
+import { gauge, mainTopic } from './gauge.js';
 import { mountCabin } from './cabin.js';
 import { choose } from './bot.js';
 import { ambience, mute, play, wake } from './sound.js';
@@ -114,7 +115,7 @@ function frame() {
   if ($('.game')) return;
   app.innerHTML = `<main class="game"><header class="bar"></header><div class="glass"><div class="lamps"></div></div><div class="nav"></div><div class="news" aria-live="polite"></div>
     <section class="deck" aria-label="조종석 계기판">
-      <div class="line duo"><div class="group c0" data-g="axis0"></div><div class="dial" id="tilt"></div><div class="group c1" data-g="axis1"></div></div>
+      <div class="line duo"><div class="group c0" data-g="axis0"></div><div class="dial" id="tilt" data-why="axis"></div><div class="group c1" data-g="axis1"></div></div>
       <div class="line duo"><div class="group c0" data-g="engine0"></div><div class="dial" id="engine"></div><div class="group c1" data-g="engine1"></div></div>
       <div class="line parts"><div class="group c0" data-g="gears"></div><div class="group c1" data-g="flaps"></div></div>
       <div class="line gearbox"><div class="group c0" data-g="brakes"></div><div class="group c0" data-g="radio0"></div><div class="group c1" data-g="radio1"></div></div>
@@ -122,6 +123,9 @@ function frame() {
     </section><section class="tray"></section></main>`;
   $('#tilt').innerHTML = `${attitude}<div class="craft"></div>`;
 }
+let topic = null; // 기준을 보려고 눌러 본 칸
+const zoneStart = (g, i) => { let n = 0; return i > 0 && g.zones.some(z => (n += z.n) === i); };
+const gaugeText = g => { let i = 0; return g.zones.map(z => `${g.cells.slice(i, i += z.n).map(c => c.t).join(', ')}: ${z.text}`).join('. '); };
 const m0 = () => now().game;
 function slot(id, { v, who, label, mine, legal, extra = '' }) {
   const can = mine && legal.includes(id), pick = can && sel?.slot === id;
@@ -132,7 +136,7 @@ function slot(id, { v, who, label, mine, legal, extra = '' }) {
 const group = (key, title, inner) => { const why = key.replace(/\d$/, '').replace(/^(gear|flap|brake)s$/, '$1'); $(`[data-g=${key}]`).dataset.why = why; $(`[data-g=${key}]`).innerHTML = `<h3><button data-why="${why}" aria-label="${title} 설명">${title}<i>?</i></button></h3><div class="slots">${inner}</div>`; };
 
 function cockpit({ game: s, seat }, legal) {
-  const me = i => seat === i, { low, high } = limits(s);
+  const me = i => seat === i;
   $('.deck').classList.toggle('dim', !!sel);
   for (const i of [0, 1]) for (const [k, n] of [['axis', '기울기'], ['engine', '엔진']])
     group(k + i, n, slot(k, { v: s.slots[k][i], who: i, label: '필수', mine: me(i), legal, extra: `${PEOPLE[i].role} ${n}` }));
@@ -150,10 +154,11 @@ function cockpit({ game: s, seat }, legal) {
   const lean = s.tilt ? `${s.tilt < 0 ? '왼쪽' : '오른쪽'} ${Math.abs(s.tilt)}칸` : '수평';
   $('#adi').setAttribute('aria-label', `자세계. ${lean}`);
   $('.craft').innerHTML = `${synoptic(s)}<b class="${Math.abs(s.tilt) === 2 ? 'warn' : s.tilt ? '' : 'good'}">${lean}</b>`;
-  const X = v => (v - 1.500) * 18, last = s.round === roundsOf(s), brake = brakePower(s), [a, b] = s.slots.engine, total = a !== null && b !== null ? a + b : null;
-  const zones = last ? [[2, brake, '멈춤', '#1f7a45'], [Math.max(2, brake + 1), 12, '못 멈춤', '#a3302a']] : [[2, low, '0칸', '#2c5f8a'], [low + 1, high, '1칸', '#4c8580'], [high + 1, 12, '2칸', '#a8651a']];
-  $('#engine').innerHTML = `<svg viewBox="0 0 202 42" role="img" aria-label="엔진 합 ${zones.filter(z => z[1] >= z[0]).map(z => `${z[0]}~${z[1]}은 ${z[2]}`).join(', ')}${total ? `. 지금 합 ${total}` : ''}">${zones.filter(z => z[1] >= z[0]).map(([p, q, t, c]) => `<rect x="${X(p) - 8}" y="17" width="${(q - p + 1) * 18 - 2}" height="19" rx="2" fill="${c}"/><text x="${(X(p) + X(q)) / 2 + 1}" y="12.500" text-anchor="middle">${t}</text>`).join('')}
-    ${Array.from({ length: 11 }, (_, i) => `<text x="${X(i + 2) + 1}" y="30.500" text-anchor="middle" style="fill:#fff">${i + 2}</text>`).join('')}${total ? `<circle cx="${X(total) + 1}" cy="26.500" r="11" fill="none" stroke="#4fd8ff" stroke-width="3"/>` : ''}</svg>`;
+  // 가운데 기준판: 올려 본 칸, 눌러 본 칸, 연습에서 놓을 칸 순서로 그 칸의 기준을 보여 준다
+  const on = (sel?.slot || topic || lessonStep()?.slot || mainTopic(s, seat)).replace(/\d$/, ''), g = gauge(s, seat, on, { v: sel?.v, aim: sel?.slot === on });
+  for (const el of document.querySelectorAll('.group')) el.classList.toggle('lit', el.dataset.why === on);
+  $('#engine').dataset.why = on;
+  $('#engine').innerHTML = `<div class="gauge" style="--n:${g.cells.length}" role="img" aria-label="${g.title.join(', ')}. ${gaugeText(g)}"><p>${g.title.map(t => `<span>${t}</span>`).join('')}</p>${g.zones.map(z => `<b style="grid-column:span ${z.n}">${z.text}</b>`).join('')}${g.zones.flatMap(z => Array(z.n).fill(z.kind)).map((k, i, a) => `<i class="z-${k} ${g.cells[i].on ? 'on' : ''} ${zoneStart(g, i) ? 'cut' : ''}">${g.cells[i].t}</i>`).join('')}</div>`;
 }
 
 const PLACE = { axis: '기울기', engine: '엔진', gear: '바퀴', flap: '날개', brake: '브레이크', radio: '무전', coffee: '커피', drop: '바닥' };
@@ -285,7 +290,7 @@ const CHEAT = `<dl class="cheat">
   <div><dt>비행기가 길을 막았다</dt><dd><b>무전</b> 그 칸 번호의 눈을 놓기</dd></div>
   <div><dt>필요한 눈이 없다</dt><dd><b>커피</b> 1잔으로 눈을 1 바꾸기</dd></div>
   <div><dt>착륙 준비</dt><dd><b>바퀴, 날개, 브레이크</b> 남는 주사위로 미리</dd></div></dl>`;
-const help = () => { const s = now()?.game || {}; open(`<h2>이럴 땐 여기에 놓아요</h2><p>${roundsOf(s)}라운드 안에 활주로까지 ${runwayOf(s)}칸을 날아가 수평으로 내려앉으면 성공이에요.</p>${CHEAT}
+const help = () => { const s = now()?.game || {}; open(`<h2>이럴 땐 여기에 놓아요</h2><p>${roundsOf(s)}라운드 안에 활주로까지 ${runwayOf(s)}칸을 날아가 수평으로 내려앉으면 성공이에요. 칸 이름을 누르면 가운데 숫자판에 그 칸의 기준이 나와요.</p>${CHEAT}
   <div><h3>천재지변이 있는 공항</h3><ul><li><b>강풍</b>: 두 사람이 기울기를 다 놓는 순간, 정해진 쪽으로 더 기울어요. 방향은 작전 회의 때 알려 줘요.</li><li><b>번개</b>: 장치 하나가 그 라운드 동안 고장 나요. 무전, 커피, 바퀴, 날개, 브레이크가 한 번씩 순서 없이 고장 나고, 첫 라운드와 마지막 라운드에는 치지 않아요.</li><li><b>가짜 비행기</b>: 라운드마다 하나씩 나타나고, 한 사람에게만 점선으로 보여요. 다른 사람에게는 진짜처럼 보여요. 부딪히지 않으니 그냥 지나가도 되고, 무전을 쓰면 헛수고예요. 주사위를 굴린 뒤에 나타날 때도 있으니, 작전 회의 때 본 위치를 외워 두세요.</li></ul></div>
   <div><h3>한 라운드</h3><p>각자 주사위 ${C.dice}개를 굴려 번갈아 하나씩 놓아요. 굴린 뒤에는 서로 말하지 않아요.</p></div>
   <div><h3>자세한 규칙</h3><ul><li>엔진: 처음에는 합이 ${C.engine.low} 이하면 제자리, ${C.engine.high} 이하면 1칸, 넘으면 2칸 가요.</li><li>바퀴는 하나마다 제자리 범위를, 날개는 하나마다 1칸 범위를 1씩 늘려요.</li><li>브레이크는 2, 4, 6 순서예요. 마지막에 채운 숫자가 멈추는 힘이에요.</li><li>비행기가 있는 칸에서 나아가거나 활주로를 지나치면 충돌해요.</li></ul></div>
@@ -297,7 +302,7 @@ const help = () => { const s = now()?.game || {}; open(`<h2>이럴 땐 여기에
 const LESSONS = [
   { name: '기본 조작', about: '기울기, 엔진, 커피, 무전', seat: 0, start: { layout: [0, 0, 1, 0, 1, 0, 1] },
     dice: [[4, 3, 6, 3], [3, 4, 2, 5]], mate: [['axis', 0], ['engine', 1], ['flap0', 2], ['coffee', 3]], steps: [
-      { title: '목표: 고양이섬에 착륙하기', why: '7라운드 안에 6칸 앞 활주로로 가서, 수평으로 내려요.', todo: '나는 기장이에요. 한 라운드만 해 봐요.' },
+      { title: '목표: 고양이섬에 착륙하기', why: '7라운드 안에 6칸 앞 활주로로 가서, 수평으로 내려요.', todo: '칸 이름을 누르면 가운데 숫자판에 그 칸의 기준이 나와요.' },
       { die: 0, from: 4, v: 4, slot: 'axis', why: '나와 솜사탕의 눈이 비슷하면 수평! 3칸 기울면 추락해요.' },
       { die: 1, from: 3, v: 3, slot: 'engine', why: '이제 앞으로 가요. 둘의 합이 5~8이면 1칸!' },
       { die: 2, from: 6, v: 6, slot: 'coffee', cell: 2, why: '2번 칸을 비행기가 막았어요. 무전에 2를 놓아야 비키는데, 2가 없네요. 커피로 만들어요!' },
@@ -418,14 +423,16 @@ document.addEventListener('click', e => {
   const why = e.target.closest('[data-why]');
   if (why && !b?.dataset.slot) {
     const g = why.closest('.group'), mates = now()?.game && !b && g && (g.classList.contains('c0') ? 0 : g.classList.contains('c1') ? 1 : now().seat) !== now().seat;
+    if (now()?.game) { topic = why.dataset.why; if (sel) sel.slot = null; render(); }
     return toast((mates ? `여기는 ${PEOPLE[1 - now().seat].of} 칸이에요. ` : '') + WHY[why.dataset.why]);
   }
   if (!b || b.disabled) return;
   if (b.dataset.die || b.dataset.slot || b.dataset.do === 'confirm') $('#toast').classList.remove('on'); // 다음 행동을 하면 안내가 창을 가리지 않는다
+  if (b.dataset.do === 'confirm' || b.dataset.do === 'ready') topic = null;
   if (b.dataset.do) return DO[b.dataset.do](b);
   if (b.dataset.die) { const id = +b.dataset.die; sel = sel?.die === id ? null : { die: id, delta: 0, slot: null }; }
   else if (b.dataset.step) sel.delta += +b.dataset.step;
-  else if (b.dataset.slot) sel.slot = b.dataset.slot;
+  else if (b.dataset.slot) { sel.slot = b.dataset.slot; topic = null; }
   else return;
   render();
 });

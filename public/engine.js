@@ -52,6 +52,8 @@ export const firstSeat = round => (round - 1) % 2;
 export const limits = s => ({ low: C.engine.low + s.gears.filter(Boolean).length, high: C.engine.high + s.flaps.length });
 export const brakePower = s => s.brakes.length ? C.brakes[s.brakes.length - 1] : 0;
 export const moveFor = (s, total) => { const { low, high } = limits(s); return total <= low ? 0 : total <= high ? 1 : 2; };
+// m칸 나아가면 만나는 위험: 비행기(crash), 가짜일 수도 있는 비행기(maybe), 활주로 지나침(over)
+export const hazard = (s, m) => [0, 1].slice(0, m).map(i => s.planes[s.pos + i] ? s.event?.ghost === true ? 'maybe' : 'crash' : s.pos + i >= runwayOf(s) ? 'over' : '').find(Boolean) || '';
 export const radioCell = (s, v) => s.pos + v - 1;
 // 아직 비어 있는 필수 칸 수
 export const owed = (s, seat) => ['axis', 'engine'].filter(k => s.slots[k][seat] === null).length;
@@ -226,7 +228,7 @@ function look(s, seat, action) {
   } else if (kind === 'engine' && s.slots.engine[1 - seat] === null) {
     if (s.round === roundsOf(s)) text = `엔진 합이 제동력 이하여야 해요. 지금 제동력은 ${brakePower(s)}이에요.`;
     else text = `${mate} ` + [0, 1, 2].map(m => [span(SIX.filter(u => moveFor(s, u + v) === m)), m]).filter(x => x[0]).map(([r, m]) => {
-      const end = [0, 1].slice(0, m).map(i => s.planes[s.pos + i] ? doubt ? ' 가다 부딪힐 수도' : ' 가다 부딪힘' : s.pos + i >= runwayOf(s) ? ' 가서 지나침' : '').find(Boolean) || ''; // 길이 막혀 있으면 미리 알린다
+      const end = { crash: ' 가다 부딪힘', maybe: ' 가다 부딪힐 수도', over: ' 가서 지나침' }[hazard(s, m)] || ''; // 길이 막혀 있으면 미리 알린다
       return `${after(r, '이면', '면')} ${m}칸${end}`;
     }).join(', ') + '.';
   }
