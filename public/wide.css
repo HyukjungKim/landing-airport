@@ -31,6 +31,7 @@
   .nav svg { height: clamp(66px, 7.5dvh, 100px); }
   .deck { padding: 12px max(24px, calc(50% - 440px)); gap: 10px; } .line { gap: 16px; } .slots { gap: 10px; }
   .line.duo { grid-template-columns: 130px minmax(0, 1fr) 130px; }
+  .landing .gauge { padding-block: 0 3px; row-gap: 0; font-size: 11px; line-height: 1.2; } .landing .gauge p { font-size: 12px; } .landing .gauge i { font-size: 12px; } /* 착륙 장면에서는 계기판이 낮아진다 */
   .tray { padding: 16px max(24px, calc(50% - 440px)) calc(20px + env(safe-area-inset-bottom)); height: calc(272px + env(safe-area-inset-bottom)); gap: 12px; }
 }
 
