@@ -32,7 +32,8 @@ npm run deploy   # Cloudflare Workers에 배포
 | `public/art.js` | 계기판 그림 (SVG) |
 | `public/sky.js` | 창밖 풍경 (WebGL 셰이더) |
 | `public/advice.js` | "왜 여기에 놓지?"에 답하는 짧은 안내 문구 |
-| `public/sound.js` | 배경음과 효과음. 녹음 없이 합성한다 |
+| `public/sound.js` | 배경음과 효과음. 실제 녹음에 합성한 소리를 섞는다 |
+| `public/sound/` | 녹음 15개(합쳐서 약 630KB). 출처는 아래 '소리 출처' |
 | `public/flight.js` | 비행기의 흔들림 (돌풍 + spring-damper). 세기는 `config.js`의 `FLIGHT` |
 | `worker.js` | 방 서버 (Durable Object). 2주 동안 쓰지 않은 방은 지움 |
 | `public/bot.js` | 자동 플레이 봇. 혼자 날 때 옆자리를 맡는다 |
@@ -56,3 +57,23 @@ npm run deploy   # Cloudflare Workers에 배포
 ## 화면 크기
 
 폰 화면(`style.css`)이 기준이다. 태블릿과 컴퓨터용 배치는 `wide.css`에만 두며 폰에서는 켜지지 않는다. 큰 화면으로 검사하려면 `SCREENS=1280x650,820x1106 npm run e2e`.
+
+## 소리 출처
+
+모두 위키미디어 공용(Wikimedia Commons)의 PDsounds.org 모음에서 받았고, 만든 사람이 저작권을 포기한(퍼블릭 도메인) 녹음이다. 필요한 부분만 잘라 크기를 맞췄다.
+
+| 파일 | 원본 | 만든 사람 | 쓰이는 곳 |
+|---|---|---|---|
+| `cabin` | [Sound in air plane 1.ogg](https://commons.wikimedia.org/wiki/File:Sound_in_air_plane_1.ogg) | ezwa | 비행기 안 배경 |
+| `rain` | [Rain against the window.ogg](https://commons.wikimedia.org/wiki/File:Rain_against_the_window.ogg) | Cori Samuel | 폭풍 공항의 비 |
+| `thunder1~3` | [Storm thunderbolts.ogg](https://commons.wikimedia.org/wiki/File:Storm_thunderbolts.ogg) | stephan | 천둥 |
+| `breath` | [Windy breath.ogg](https://commons.wikimedia.org/wiki/File:Windy_breath.ogg) | stilgar | 공포 공항의 숨소리 |
+| `rumble` | [Earthquake.ogg](https://commons.wikimedia.org/wiki/File:Earthquake.ogg) | igel457 | 활주로를 달리는 울림, 추락 |
+| `static` | [Radio short wave frequency.ogg](https://commons.wikimedia.org/wiki/File:Radio_short_wave_frequency.ogg) | stephan | 무전 잡음 |
+| `motor` | [Hydraulic lift down.ogg](https://commons.wikimedia.org/wiki/File:Hydraulic_lift_down.ogg) | stephan | 바퀴, 날개 플랩 |
+| `metal` | [Metal drop thump.ogg](https://commons.wikimedia.org/wiki/File:Metal_drop_thump.ogg) | stephan | 바퀴가 걸리는 소리, 추락 |
+| `latch` | [Rusty metal door clasp.ogg](https://commons.wikimedia.org/wiki/File:Rusty_metal_door_clasp.ogg) | stephan | 브레이크, 플랩 걸쇠 |
+| `thud` | [Dull thud.ogg](https://commons.wikimedia.org/wiki/File:Dull_thud.ogg) | Gregory Weir | 주사위 |
+| `creak1` | [Door handle creaking.ogg](https://commons.wikimedia.org/wiki/File:Door_handle_creaking.ogg) | stephan | 공포 공항의 삐걱임 |
+| `creak2` | [Creaky wooden casket.ogg](https://commons.wikimedia.org/wiki/File:Creaky_wooden_casket.ogg) | stephan | 공포 공항의 삐걱임 |
+| `clap` | [Applause ii.ogg](https://commons.wikimedia.org/wiki/File:Applause_ii.ogg) | Thore | 착륙 성공 박수 |

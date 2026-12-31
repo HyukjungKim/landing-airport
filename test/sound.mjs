@@ -13,10 +13,13 @@ const [a, b] = [await phone(), await phone()];
 await a.goto(URL_);
 // 효과음마다 따로 구워서, 들릴 만큼 크고 깨지지 않을 만큼 작고 제때 끝나는지 잰다
 const heard = await a.evaluate(async () => {
-  const { build } = await import('/sound.js'), rate = 24000, out = {};
-  const render = async (sec, go) => { const c = new OfflineAudioContext(1, rate * sec, rate), g = c.createGain(); g.gain.value = .55; g.connect(c.destination); go(build(c, g), g); const d = (await c.startRendering()).getChannelData(0); const rms = (x, y) => Math.sqrt(d.slice(x * rate, y * rate).reduce((q, v) => q + v * v, 0) / ((y - x) * rate)); return { peak: d.reduce((q, v) => Math.max(q, Math.abs(v)), 0), rms: rms(0, sec), tail: rms(sec - .5, sec) }; };
+  const { build, load } = await import('/sound.js'), rate = 24000, out = {};
+  const render = async (sec, go, tapes = clips) => { const c = new OfflineAudioContext(1, rate * sec, rate), g = c.createGain(); g.gain.value = .55; g.connect(c.destination); go(build(c, g, tapes), g); const d = (await c.startRendering()).getChannelData(0); const rms = (x, y) => Math.sqrt(d.slice(x * rate, y * rate).reduce((q, v) => q + v * v, 0) / ((y - x) * rate)); return { peak: d.reduce((q, v) => Math.max(q, Math.abs(v)), 0), rms: rms(0, sec), tail: rms(sec - .5, sec) }; };
+  const clips = await load(new OfflineAudioContext(1, 1, rate)); if (Object.keys(clips).length !== 15) throw new Error('녹음을 다 받지 못했어요: ' + Object.keys(clips));
   const names = c => { const g = new OfflineAudioContext(1, 1, rate); return Object.keys(build(g, g.destination)[c]); };
-  await Promise.all([...names('play').map(async k => { out[k] = await render(8, p => p.play[k](.01)); }), ...names('beds').map(async k => { out['bed ' + k] = await render(8, (p, g) => p.beds[k](g)); })]);
+  await Promise.all([...names('play').map(async k => { out[k] = await render(12, p => p.play[k](.01)); }), ...names('beds').map(async k => { out['bed ' + k] = await render(8, (p, g) => p.beds[k](g)); }),
+    // 녹음을 못 받았을 때도 모두 들려야 한다
+    ...names('play').filter(k => k !== 'far').map(async k => { out[k + '-'] = await render(12, p => p.play[k](.01), {}); }), ...names('beds').map(async k => { out['bed ' + k + '-'] = await render(8, (p, g) => p.beds[k](g), {}); })]);
   return out;
 });
 for (const [k, v] of Object.entries(heard)) {
